@@ -1,0 +1,14 @@
+{
+  "name": "craps-live",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-11-01",
+  // Page files are bundled into the Worker as text and served by it (no separate asset upload).
+  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/public/*.js"], "fallthrough": true }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "TABLE", "class_name": "Table" },
+      { "name": "LEADERBOARD", "class_name": "Leaderboard" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table", "Leaderboard"] }]
+}

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#121315" />
+  <title>Craps. Live table</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='10' y='10' width='80' height='80' rx='16' fill='%23c8323a'/><circle cx='32' cy='32' r='9' fill='white'/><circle cx='50' cy='50' r='9' fill='white'/><circle cx='68' cy='68' r='9' fill='white'/></svg>" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Craps.</a>
+    <div class="topbar-actions">
+      <button id="btnShare" class="btn ghost hidden">Table <b id="tableCode"></b> ⤴</button>
+      <button id="btnLeaderboard" class="btn ghost">Leaderboard</button>
+    </div>
+  </header>
+
+  <!-- Sign in: name + PIN -->
+  <section id="screenJoin" class="screen hidden">
+    <div class="card">
+      <h1>Pick a name</h1>
+      <p class="muted">Your name shows on the leaderboard. Use the 4-digit PIN to get your name back on another phone.</p>
+      <form id="joinForm" autocomplete="off">
+        <label>Name <input id="joinName" maxlength="16" required placeholder="e.g. Sam" /></label>
+        <label>PIN <input id="joinPin" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="4 digits" /></label>
+        <p id="joinError" class="error"></p>
+        <button class="btn gold big" type="submit">Let's play</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Lobby -->
+  <section id="screenLobby" class="screen hidden">
+    <div class="card">
+      <h1>Hey, <span id="lobbyName"></span></h1>
+      <p class="muted">Start a table and text the link to your friends. Play money only.</p>
+      <button id="btnNewTable" class="btn gold big">Start a table</button>
+      <div class="or">or join one</div>
+      <form id="codeForm" class="row">
+        <input id="codeInput" maxlength="4" placeholder="CODE" autocapitalize="characters" />
+        <button class="btn" type="submit">Join</button>
+      </form>
+      <button id="btnSignOut" class="btn link">Not you? Switch name</button>
+    </div>
+  </section>
+
+  <!-- Table -->
+  <section id="screenTable" class="screen hidden">
+    <div id="conn" class="conn hidden">Reconnecting…</div>
+    <div id="players" class="players"></div>
+
+    <div class="statusbar">
+      <span id="phasePill" class="pill">Opening roll</span>
+      <span id="rollNo" class="muted small">Roll 00</span>
+      <div class="bank">
+        <div><small>Available</small><b id="bankroll">0</b></div>
+        <div><small>On table</small><b id="onTable">0</b></div>
+      </div>
+    </div>
+
+    <div class="felt-wrap">
+      <div id="felt" class="felt">
+        <div class="numbers">
+          <div class="num" data-n="4"><span class="lbl">4</span><span class="pays">9:5</span><div class="chips"></div></div>
+          <div class="num" data-n="5"><span class="lbl">5</span><span class="pays">7:5</span><div class="chips"></div></div>
+          <div class="num" data-n="6"><span class="lbl script">Six</span><span class="pays">7:6</span><div class="chips"></div></div>
+          <div class="num" data-n="8"><span class="lbl">8</span><span class="pays">7:6</span><div class="chips"></div></div>
+          <div class="num" data-n="9"><span class="lbl script">Nine</span><span class="pays">7:5</span><div class="chips"></div></div>
+          <div class="num" data-n="10"><span class="lbl">10</span><span class="pays">9:5</span><div class="chips"></div></div>
+        </div>
+        <div class="zone come" data-bet="come"><span class="lbl big">Come</span><div class="chips"></div></div>
+        <div class="zone dc" data-bet="dc"><span class="lbl">Don't Come <small>Bar 12</small></span><div class="chips"></div></div>
+        <div class="zone field" data-bet="field">
+          <span class="lbl">Field</span>
+          <span class="fieldnums"><i>2</i> 3 4 9 10 11 <i>12</i></span>
+          <small>2 pays double · 12 pays triple</small>
+          <div class="chips"></div>
+        </div>
+        <div class="line">
+          <div class="zone dp" data-bet="dp"><span class="lbl">Don't Pass Bar <small>Bar 12</small></span><div class="chips"></div></div>
+          <div class="zone odds" data-bet="dpOdds"><span class="lbl small">Lay odds</span><div class="chips"></div></div>
+        </div>
+        <div class="line">
+          <div class="zone pass" data-bet="pass"><span class="lbl big">Pass Line</span><small>Pays even money</small><div class="chips"></div></div>
+          <div class="zone odds" data-bet="passOdds"><span class="lbl small">Take odds</span><div class="chips"></div></div>
+        </div>
+        <div id="dice" class="dice"><div class="die"></div><div class="die"></div></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="rack-row">
+        <span class="small b">Chip rack</span>
+        <div id="rack" class="rack"></div>
+      </div>
+      <div class="row">
+        <label class="small b">Number bets
+          <select id="numMode">
+            <option value="place">Place</option>
+            <option value="comeOdds">Come odds</option>
+            <option value="dcOdds">Don't come odds</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="btnMyBets" class="btn">My bets</button>
+        <button id="btnUndo" class="btn">Undo</button>
+        <button id="btnClear" class="btn">Clear open bets</button>
+        <button id="btnRefill" class="btn hidden">Refill</button>
+      </div>
+      <div class="rollbox">
+        <div>
+          <b id="rollTitle">Ready to roll</b>
+          <div id="rollSub" class="muted small">Pick a chip and tap a bet on the table.</div>
+        </div>
+        <button id="btnRoll" class="btn gold roll">Roll<br />dice ⚄</button>
+        <button id="btnSkip" class="btn hidden">Skip shooter</button>
+      </div>
+    </div>
+
+    <details class="panel" open>
+      <summary>Roll history</summary>
+      <div id="history" class="history muted small">Rolls show up here.</div>
+    </details>
+    <details class="panel" open>
+      <summary>Table feed</summary>
+      <ul id="feed" class="feed small"></ul>
+    </details>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+  <div id="banner" class="banner hidden"><div class="b-total"></div><div class="b-event"></div><div class="b-net"></div></div>
+
+  <dialog id="dlgLeaderboard">
+    <h2>Leaderboard</h2>
+    <p class="muted small">Lifetime net winnings across every table. Refills don't count.</p>
+    <table class="lb"><thead><tr><th>#</th><th>Player</th><th>Net</th><th>Best roll</th><th>Rolls</th></tr></thead><tbody></tbody></table>
+    <form method="dialog"><button class="btn">Close</button></form>
+  </dialog>
+
+  <dialog id="dlgBets">
+    <h2>My bets</h2>
+    <ul id="myBets" class="mybets"></ul>
+    <form method="dialog"><button class="btn">Done</button></form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
