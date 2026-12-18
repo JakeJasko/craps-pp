@@ -139,3 +139,17 @@ dialog h2 { margin: 0 0 4px; font-family: Georgia, serif; }
 .mybets { list-style: none; padding: 0; margin: 10px 0; }
 .mybets li { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); gap: 8px; }
 .mybets li span { flex: 1; }
+
+/* Hardways + center bets */
+.center { display: grid; gap: 4px; margin: 2px 0; padding: 6px; border: 1.5px solid #e9e4cf88; border-radius: 8px; background: #0000001f; }
+.center-head { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; text-align: center; color: #f1d9a0; }
+.center-head small { font-weight: 400; letter-spacing: 0.5px; text-transform: none; color: var(--felt-line); }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.zone.sm { min-height: 40px; padding: 3px 2px; }
+.zone.sm .lbl { font-size: 11px; letter-spacing: 0.5px; }
+.zone.sm small { font-size: 8.5px; letter-spacing: 0.3px; }
+.zone .pips { font-size: 15px; line-height: 1; color: #fff; }
+.zone.seven { border-color: #ef8a82; }
+.zone.seven .lbl { color: #ffb3ab; }
+.felt.off .hards .zone { opacity: 0.6; }

@@ -8,6 +8,8 @@
 //   dc4..dc10, dcOdds4..                don't come bets that travelled
 //   place4..place10                     place bets (off on the come-out roll)
 //   field                               one-roll field bet
+//   hard4, hard6, hard8, hard10         hardways (off on the come-out roll, stay up after a win)
+//   any7, anyCraps, prop2, prop3, prop11, prop12, horn, ce   one-roll center bets
 
 export const POINTS = [4, 5, 6, 8, 9, 10];
 export const START_BANKROLL = 1000;
@@ -20,6 +22,22 @@ const TAKE_ODDS = { 4: [2, 1], 5: [3, 2], 6: [6, 5], 8: [6, 5], 9: [3, 2], 10: [
 const LAY_ODDS = { 4: [1, 2], 5: [2, 3], 6: [5, 6], 8: [5, 6], 9: [2, 3], 10: [1, 2] };
 const PLACE_PAY = { 4: [9, 5], 5: [7, 5], 6: [7, 6], 8: [7, 6], 9: [7, 5], 10: [9, 5] };
 const FIELD_WIN = new Set([2, 3, 4, 9, 10, 11, 12]);
+const HARD_PAY = { 4: 7, 6: 9, 8: 9, 10: 7 }; // to 1
+const CRAPS = new Set([2, 3, 12]);
+// One-roll center bets: profit multiplier for a given total, or 0 if the bet loses.
+// Horn is split four ways (2, 3, 11, 12); C&E is split between any craps and 11.
+export const CENTER = {
+  any7: { label: 'Any 7', profit: (t) => (t === 7 ? 4 : 0) },
+  anyCraps: { label: 'Any Craps', profit: (t) => (CRAPS.has(t) ? 7 : 0) },
+  prop2: { label: '2 (Aces)', profit: (t) => (t === 2 ? 30 : 0) },
+  prop3: { label: '3 (Ace-Deuce)', profit: (t) => (t === 3 ? 15 : 0) },
+  prop11: { label: '11 (Yo)', profit: (t) => (t === 11 ? 15 : 0) },
+  prop12: { label: '12 (Boxcars)', profit: (t) => (t === 12 ? 30 : 0) },
+  // quarter wins 30:1 or 15:1, the other three quarters lose
+  horn: { label: 'Horn', profit: (t) => (t === 2 || t === 12 ? 27 / 4 : t === 3 || t === 11 ? 3 : 0) },
+  // half wins 7:1 (craps) or 15:1 (11), the other half loses
+  ce: { label: 'C&E', profit: (t) => (CRAPS.has(t) ? 3 : t === 11 ? 7 : 0) },
+};
 
 const pay = (amount, [win, per]) => Math.floor((amount * win) / per);
 
@@ -120,7 +138,9 @@ export function placeBet(t, playerId, key, amount) {
     if (cur + amount > p.bets['dc' + n] * 6) throw new BetError('Max lay odds is 6x');
   } else if ((m = key.match(/^place(\d+)$/))) {
     if (!POINTS.includes(+m[1])) throw new BetError('Bad number');
-  } else if (key !== 'field') {
+  } else if ((m = key.match(/^hard(\d+)$/))) {
+    if (!HARD_PAY[+m[1]]) throw new BetError('Bad hardway');
+  } else if (key !== 'field' && !CENTER[key]) {
     throw new BetError('Unknown bet');
   }
 
@@ -195,6 +215,24 @@ export function resolveRoll(t, d1, d2, now = Date.now()) {
     if (b.field) {
       if (FIELD_WIN.has(total)) win('field', b.field * (total === 2 ? 2 : total === 12 ? 3 : 1), 'Field');
       else lose('field', 'Field');
+    }
+
+    // Center bets (one roll)
+    for (const [k, c] of Object.entries(CENTER)) {
+      if (!b[k]) continue;
+      const mult = c.profit(total);
+      if (mult) win(k, Math.floor(b[k] * mult), c.label);
+      else lose(k, c.label);
+    }
+
+    // Hardways: off on the come-out roll, stay up after a win.
+    if (point) {
+      for (const n of [4, 6, 8, 10]) {
+        const k = 'hard' + n;
+        if (!b[k]) continue;
+        if (total === n && d1 === d2) win(k, b[k] * HARD_PAY[n], `Hard ${n}`, true);
+        else if (total === n || total === 7) lose(k, `Hard ${n}`);
+      }
     }
 
     // Place bets: off on the come-out roll, stay up after a win.

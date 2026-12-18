@@ -7,7 +7,9 @@ const CHIPS = [
   [5, '#b8323a'], [10, '#2b5fa8'], [25, '#2f7d4f'], [50, '#d06a2a'],
   [100, '#2a2a2e'], [500, '#7a3fa0'], [1000, '#c8942e'],
 ];
-const BET_LABELS = { pass: 'Pass Line', passOdds: 'Pass odds', dp: "Don't Pass", dpOdds: "Don't Pass odds", come: 'Come', dc: "Don't Come", field: 'Field' };
+const BET_LABELS = { pass: 'Pass Line', passOdds: 'Pass odds', dp: "Don't Pass", dpOdds: "Don't Pass odds", come: 'Come', dc: "Don't Come", field: 'Field',
+  any7: 'Any 7', anyCraps: 'Any Craps', prop2: '2 (Aces)', prop3: '3 (Ace-Deuce)', prop11: '11 (Yo)', prop12: '12 (Boxcars)',
+  horn: 'Horn', ce: 'C&E', hard4: 'Hard 4', hard6: 'Hard 6', hard8: 'Hard 8', hard10: 'Hard 10' };
 const betLabel = (k) => {
   if (BET_LABELS[k]) return BET_LABELS[k];
   const [, kind, n] = k.match(/^(place|comeOdds|come|dcOdds|dc)(\d+)$/) || [];
@@ -171,9 +173,9 @@ function render(t) {
   for (const el of $$('.num')) el.classList.toggle('on', Number(el.dataset.n) === t.point);
   const avail = {
     pass: t.phase === 'comeout', dp: t.phase === 'comeout', come: t.phase === 'point', dc: t.phase === 'point',
-    passOdds: t.phase === 'point' && !!p.bets.pass, dpOdds: t.phase === 'point' && !!p.bets.dp, field: true,
+    passOdds: t.phase === 'point' && !!p.bets.pass, dpOdds: t.phase === 'point' && !!p.bets.dp,
   };
-  for (const el of $$('.zone[data-bet]')) el.classList.toggle('disabled', !avail[el.dataset.bet]);
+  for (const el of $$('.zone[data-bet]')) el.classList.toggle('disabled', avail[el.dataset.bet] === false);
 
   // chips on the felt
   for (const el of $$('.felt .chips')) el.replaceChildren();

@@ -188,3 +188,40 @@ test('results report net per player', () => {
   assert.equal(r.results.a.net, 15);
   assert.equal(r.results.b.net, -10);
 });
+
+test('hardways: win hard, lose easy or on 7, off on come-out', () => {
+  const t = table('a');
+  E.placeBet(t, 'a', 'hard6', 10);
+  E.placeBet(t, 'a', 'hard8', 10);
+  E.resolveRoll(t, 3, 4, 1); // come-out 7: hardways off
+  assert.equal(bank(t), 980);
+  E.resolveRoll(t, 2, 2, 1); // point 4
+  E.resolveRoll(t, 3, 3, 1); // hard 6 pays 9:1, stays up
+  assert.equal(bank(t), 1070);
+  assert.equal(t.players.a.bets.hard6, 10);
+  E.resolveRoll(t, 5, 3, 1); // easy 8 loses hard8
+  assert.equal(t.players.a.bets.hard8, undefined);
+  E.placeBet(t, 'a', 'hard10', 10);
+  E.resolveRoll(t, 5, 5, 1); // hard 10 pays 7:1
+  assert.equal(bank(t), 1060 + 70);
+  E.resolveRoll(t, 1, 6, 1); // seven out: hard6 + hard10 lose
+  assert.deepEqual(t.players.a.bets, {});
+  assert.throws(() => E.placeBet(t, 'a', 'hard5', 5), /Bad hardway/);
+});
+
+test('center bets pay their odds and come down after one roll', () => {
+  const cases = [
+    ['any7', 3, 4, 40], ['any7', 3, 3, -10], ['anyCraps', 1, 2, 70], ['anyCraps', 3, 4, -10],
+    ['prop2', 1, 1, 300], ['prop3', 1, 2, 150], ['prop11', 5, 6, 150], ['prop12', 6, 6, 300], ['prop12', 5, 6, -10],
+    ['horn', 1, 1, 67], ['horn', 5, 6, 30], ['horn', 3, 4, -10],
+    ['ce', 1, 2, 30], ['ce', 5, 6, 70], ['ce', 2, 3, -10],
+  ];
+  for (const [key, d1, d2, net] of cases) {
+    const t = table('a');
+    E.placeBet(t, 'a', key, 10);
+    const r = E.resolveRoll(t, d1, d2, 1);
+    assert.equal(r.results.a.net, net, `${key} on ${d1}+${d2}`);
+    assert.equal(bank(t), 1000 + net, `${key} bankroll`);
+    assert.deepEqual(t.players.a.bets, {});
+  }
+});
