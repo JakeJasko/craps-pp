@@ -25,6 +25,18 @@ test('detectMinigameTrigger maps all 5 special roll events', () => {
   assert.equal(C.detectMinigameTrigger({ d1: 2, d2: 3, total: 5 }), null);
 });
 
+test('formatTriggerRoll returns exact headlines and suspense teases', () => {
+  const t = makeTable('jake');
+  const s = C.formatTriggerRoll('mitosis', { d1: 1, d2: 1, total: 2, shooter: 'jake' }, t);
+  assert.equal(s.headline, 'SNAKE EYES!');
+  assert.equal(s.shooterName, 'JAKE');
+  assert.ok(s.tease.length > 0);
+  assert.equal(C.formatTriggerRoll('brawl', { d1: 4, d2: 4, total: 8 }, t).headline, 'HARD 8!');
+  assert.equal(C.formatTriggerRoll('bowling', { d1: 3, d2: 4, total: 7, sevenOut: true }, t).headline, 'SEVEN OUT!');
+  assert.equal(C.formatTriggerRoll('launch', { d1: 5, d2: 6, total: 11 }, t).headline, 'YO-ELEVEN!');
+  assert.equal(C.formatTriggerRoll('hotpotato', { d1: 1, d2: 2, total: 3 }, t).headline, 'ACE-DEUCE!');
+});
+
 test('getChipFighterStats scales weapons by biggest active bet with Pocket Lint fallback', () => {
   const p = { bets: {} };
   assert.equal(C.getChipFighterStats(p).weapon, 'Pocket Lint');

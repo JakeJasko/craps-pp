@@ -49,6 +49,35 @@ export const BET_ZONES = [
 
 export const ZONE_MAP = Object.fromEntries(BET_ZONES.map((z) => [z.key, z]));
 
+export function formatBetKey(key) {
+  const fixed = {
+    pass: 'Pass Line',
+    passOdds: 'Pass Odds',
+    dp: "Don't Pass",
+    dpOdds: 'DP Odds',
+    come: 'Come',
+    dc: "Don't Come",
+    field: 'Field',
+    any7: 'Any 7',
+    anyCraps: 'Any Craps',
+    prop2: '2 Aces',
+    prop3: '3 Ace-Deuce',
+    prop11: '11 Yo',
+    prop12: '12 Box',
+    horn: 'Horn',
+    ce: 'C&E',
+  };
+  if (fixed[key]) return fixed[key];
+  let m;
+  if ((m = String(key).match(/^place(\d+)$/))) return `Place ${m[1]}`;
+  if ((m = String(key).match(/^come(\d+)$/))) return `Come ${m[1]}`;
+  if ((m = String(key).match(/^comeOdds(\d+)$/))) return `Come ${m[1]} Odds`;
+  if ((m = String(key).match(/^dc(\d+)$/))) return `Don't Come ${m[1]}`;
+  if ((m = String(key).match(/^dcOdds(\d+)$/))) return `Don't Come ${m[1]} Odds`;
+  if ((m = String(key).match(/^hard(\d+)$/))) return `Hard ${m[1]}`;
+  return ZONE_MAP[key]?.label || String(key);
+}
+
 export function normalizeChipZoneKey(key) {
   if (ZONE_MAP[key]) return key;
   if (key === 'passOdds') return 'pass';
@@ -493,7 +522,7 @@ export function createChipStackMesh(colorHex = '#e2b04a', amount = 25) {
   return group;
 }
 
-export function createLabelSprite(text, bg = 'rgba(0,0,0,0.75)', fg = '#ffffff') {
+export function createLabelSprite(text, bg = 'rgba(0,0,0,0.75)', fg = '#ffffff', borderColor = 'rgba(255,255,255,0.5)') {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 64;
@@ -502,8 +531,8 @@ export function createLabelSprite(text, bg = 'rgba(0,0,0,0.75)', fg = '#ffffff')
   ctx.beginPath();
   ctx.roundRect(8, 8, 240, 48, 20);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = borderColor !== 'rgba(255,255,255,0.5)' ? 4 : 3;
   ctx.stroke();
   ctx.fillStyle = fg;
   ctx.font = '900 26px system-ui, sans-serif';

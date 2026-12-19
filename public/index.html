@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#111317" />
-  <title>Craps. — Live Table</title>
+  <title>Craps++ — Live Table</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='10' y='10' width='80' height='80' rx='16' fill='%23c8323a'/><circle cx='32' cy='32' r='9' fill='white'/><circle cx='50' cy='50' r='9' fill='white'/><circle cx='68' cy='68' r='9' fill='white'/></svg>" />
   <link rel="stylesheet" href="/style.css" />
 </head>
@@ -12,7 +12,7 @@
   <!-- Join Screen -->
   <section id="screenJoin" class="screen center-screen hidden">
     <div class="card glow-card">
-      <div class="logo-big">Craps<span class="neon-plus">.</span></div>
+      <div class="logo-big">Craps<span class="neon-plus">++</span></div>
       <p class="subtitle">Play craps with friends. Play money only.</p>
       <form id="joinForm" autocomplete="off">
         <label>Player Name <input id="joinName" maxlength="16" required placeholder="e.g. Sam" /></label>
@@ -27,7 +27,7 @@
   <!-- Lobby Screen -->
   <section id="screenLobby" class="screen center-screen hidden">
     <div class="card glow-card">
-      <div class="logo-big">Craps<span class="neon-plus">.</span></div>
+      <div class="logo-big">Craps<span class="neon-plus">++</span></div>
       <p class="subtitle">Hey, <strong id="lobbyName"></strong>. Start a table and share the link with your friends.</p>
       <button id="btnNewTable" class="btn neon big" type="button">Start a table</button>
       <div class="divider"><span>OR JOIN CODE</span></div>
@@ -51,7 +51,7 @@
     <div id="hudChrome" class="hud-chrome">
       <header class="hud-top">
         <div class="hud-left">
-          <a id="brandLogo" class="brand" href="/">Craps<span>.</span></a>
+          <a id="brandLogo" class="brand" href="/">Craps<span>++</span></a>
           <button id="btnShare" class="btn pill-btn" title="Copy invite link">Table <b id="tableCode">----</b> ⤴</button>
           <span id="phasePill" class="phase-pill">COME OUT</span>
           <span id="conn" class="conn-badge hidden">Reconnecting…</span>
@@ -120,6 +120,9 @@
       <div id="disasterTitle" class="disaster-title">DISASTER!</div>
       <div id="disasterSub" class="disaster-sub"></div>
     </div>
+    <div id="chipEventRegion" class="chip-event-region" role="region" aria-label="Chip activity notifications">
+      <div id="chipEventCard" class="chip-event-card hidden" role="status" aria-live="polite"></div>
+    </div>
     <div id="toastStack" class="toast-stack"></div>
 
     <!-- Bottom Betting Dock -->
@@ -127,10 +130,20 @@
       <div class="hover-info">
         <span id="hoverLabel">Tap any zone on the table to bet</span>
         <div class="bank-readout">
-          <span id="myWagerInfo" class="wager-pill hidden">On table $0</span>
-          <span id="myBankInfo" class="bank-pill">$1,000</span>
+          <div id="myWagerInfo" class="stat-pill wager-pill empty">
+            <span class="stat-label">ON TABLE</span>
+            <span id="myWagerVal" class="stat-val">$0</span>
+            <span id="myWagerCount" class="stat-badge hidden">0</span>
+            <div id="wagerDeltaSlot" class="delta-slot" aria-hidden="true"></div>
+          </div>
+          <div id="myBankInfo" class="stat-pill bank-pill">
+            <span class="stat-label">CHIPS</span>
+            <span id="myBankVal" class="stat-val">$1,000</span>
+            <div id="bankDeltaSlot" class="delta-slot" aria-hidden="true"></div>
+          </div>
         </div>
       </div>
+      <div id="myBetsBar" class="my-bets-bar hidden" aria-label="Your active bets on the table"></div>
       <div class="dock-row">
         <div id="chipRack" class="chip-rack"></div>
         <div class="dock-actions">
@@ -149,25 +162,39 @@
 
     <!-- Mario Party Mini-Game Full-Screen HUD Overlay -->
     <div id="mgOverlay" class="mg-overlay hidden">
-      <!-- Morph Phase Banner -->
+      <!-- Stage A: Unobstructed Roll Callout (upper third while camera zooms into settled 3D dice) -->
+      <div id="mgRollCallout" class="mg-roll-callout hidden">
+        <div class="roll-callout-dice" id="mgRollDice"></div>
+        <div class="roll-callout-shooter" id="mgRollShooter"></div>
+        <div class="roll-callout-headline" id="mgRollHeadline">SNAKE EYES!</div>
+        <div class="roll-callout-tease" id="mgRollTease">Wait… why are the dice shaking?</div>
+      </div>
+
+      <!-- Stage B: Morph Phase Slam Banner -->
       <div id="mgMorphBanner" class="mg-morph-banner hidden">
         <div class="mg-morph-sub" id="mgMorphSub">TRIGGERED!</div>
         <div class="mg-morph-title" id="mgMorphTitle">MINI-GAME</div>
       </div>
 
       <!-- Mario Party Intro / Tutorial / Ready-Up Card -->
-      <div id="mgIntroCard" class="mg-intro-card hidden">
-        <div class="mg-badge" id="mgIntroTrigger">SNAKE EYES (1-1)</div>
-        <h2 id="mgIntroTitle">DICE MITOSIS APOCALYPSE</h2>
-        <p id="mgIntroPremise" class="mg-premise"></p>
+      <div id="mgIntroCard" class="mg-intro-card hidden" role="dialog" aria-modal="true" aria-labelledby="mgIntroTitle">
+        <div class="mg-modal-head">
+          <div class="mg-badge" id="mgIntroTrigger">SNAKE EYES (1-1)</div>
+          <h2 id="mgIntroTitle">DICE MITOSIS APOCALYPSE</h2>
+        </div>
+        <div class="mg-brief">
+          <p id="mgIntroPremise" class="mg-premise"></p>
+          <p id="mgIntroGoal" class="mg-goal hidden"></p>
+        </div>
         <div class="mg-controls-box">
-          <div><b>Desktop:</b> <span id="mgCtrlDesktop"></span></div>
-          <div><b>Mobile:</b> <span id="mgCtrlMobile"></span></div>
+          <div class="mg-section-label">Controls</div>
+          <ul id="mgCtrlDesktop" class="mg-ctrl-list mg-ctrl-desktop" role="list"></ul>
+          <ul id="mgCtrlMobile" class="mg-ctrl-list mg-ctrl-mobile" role="list"></ul>
         </div>
         <div id="mgMyFighter" class="mg-fighter-card"></div>
         <div id="mgReadyList" class="mg-ready-list"></div>
         <div class="mg-intro-footer">
-          <span id="mgIntroTimer" class="mg-timer-txt">Auto-start in 15s</span>
+          <span id="mgIntroTimer" class="mg-timer-txt">Auto-start in <strong>15s</strong></span>
           <button id="btnMgReady" class="btn chaos-neon big" type="button">READY / LET'S GO!</button>
         </div>
       </div>
@@ -197,14 +224,18 @@
             <button id="btnMgDash" class="touch-btn dash" type="button">DASH</button>
           </div>
         </div>
+        <!-- Desktop Controls Legend (live keycap feedback during play) -->
+        <div id="mgDesktopControls" class="mg-desktop-controls" aria-label="Desktop controls"></div>
       </div>
 
       <!-- Outro Podium Card -->
-      <div id="mgOutroCard" class="mg-outro-card hidden">
-        <div class="mg-badge">STRIKE! RESULTS</div>
-        <h2 id="mgOutroTitle">WINNER!</h2>
+      <div id="mgOutroCard" class="mg-outro-card hidden" role="dialog" aria-modal="true" aria-labelledby="mgOutroTitle">
+        <div class="mg-modal-head">
+          <div class="mg-badge" id="mgOutroBadge">RESULTS</div>
+          <h2 id="mgOutroTitle">WINNER!</h2>
+        </div>
         <div id="mgOutroList" class="mg-outro-list"></div>
-        <button id="btnMgSkipOutro" class="btn chaos-neon" type="button">BACK TO TABLE</button>
+        <button id="btnMgSkipOutro" class="btn chaos-neon big" type="button">BACK TO TABLE</button>
       </div>
     </div>
   </section>

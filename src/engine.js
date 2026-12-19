@@ -210,7 +210,7 @@ export function resolveRoll(t, d1, d2, now = Date.now()) {
       const stake = b[key];
       p.bankroll += profit + (stay ? 0 : stake);
       if (!stay) delete b[key];
-      lines.push({ key, label, outcome: 'win', stake, win: profit });
+      lines.push({ key, label, outcome: 'win', stake, win: profit, ...(stay ? { stay: true } : {}) });
     };
     const lose = (key, label) => {
       lines.push({ key, label, outcome: 'lose', stake: b[key], win: -b[key] });

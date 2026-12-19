@@ -230,6 +230,28 @@ export class CrapsScene3D {
     this.hoverMesh.visible = false;
     this.tableGroup.add(this.hoverMesh);
 
+    this.myBetGlowGroup = new THREE.Group();
+    this.tableGroup.add(this.myBetGlowGroup);
+    this.myBetPadMat = new THREE.MeshBasicMaterial({
+      color: 0xf0c969,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.myBetOutlineMat = new THREE.LineBasicMaterial({
+      color: 0xffdf70,
+      transparent: true,
+      opacity: 0.92,
+    });
+    this.myChipRingGeo = new THREE.RingGeometry(0.35, 0.45, 24);
+    this.myChipRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffdf70,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+    });
+
     this.chipGroup = new THREE.Group();
     this.tableGroup.add(this.chipGroup);
   }
@@ -368,7 +390,22 @@ export class CrapsScene3D {
     return new THREE.Vector3(z.x, 0.1, z.z);
   }
 
-  syncTable(table) {
+  highlightZone(key) {
+    if (!this.hoverMesh) return;
+    if (key) {
+      const zk = normalizeChipZoneKey(key);
+      const z = ZONE_MAP[zk];
+      if (z) {
+        this.hoverMesh.scale.set(z.w, z.d, 1);
+        this.hoverMesh.position.set(z.x, 0.028, z.z);
+        this.hoverMesh.visible = true;
+        return;
+      }
+    }
+    if (!this.hoveredZone) this.hoverMesh.visible = false;
+  }
+
+  syncTable(table, myId = null) {
     if (!table) return;
     // Update ON/OFF puck position
     if (table.phase === 'point' && table.point) {
@@ -383,6 +420,15 @@ export class CrapsScene3D {
       this.puck.material = [this.puck.material[0], this.puckOffMat, this.puckOnMat];
     }
 
+    // Clear previous local-player zone glow meshes and dispose temporary geometries
+    if (this.myBetGlowGroup) {
+      while (this.myBetGlowGroup.children.length) {
+        const ch = this.myBetGlowGroup.children[0];
+        if (ch.geometry) ch.geometry.dispose();
+        this.myBetGlowGroup.remove(ch);
+      }
+    }
+
     // Rebuild 3D chip stacks cleanly grouped per zone so multiple players sit neatly side-by-side.
     while (this.chipGroup.children.length) {
       this.chipGroup.remove(this.chipGroup.children[0]);
@@ -390,12 +436,32 @@ export class CrapsScene3D {
     this.chipMeshes.clear();
 
     const byZone = new Map();
+    const myZones = new Set();
     for (const p of Object.values(table.players || {})) {
       for (const [k, amt] of Object.entries(p.bets || {})) {
         if (!amt || amt <= 0) continue;
         const zk = normalizeChipZoneKey(k);
         if (!byZone.has(zk)) byZone.set(zk, []);
         byZone.get(zk).push({ player: p, key: k, amt });
+        if (myId && p.id === myId) myZones.add(zk);
+      }
+    }
+
+    if (this.myBetGlowGroup) {
+      for (const zk of myZones) {
+        const z = ZONE_MAP[zk];
+        if (!z) continue;
+        const padGeo = new THREE.PlaneGeometry(z.w, z.d);
+        const pad = new THREE.Mesh(padGeo, this.myBetPadMat);
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(z.x, 0.022, z.z);
+        this.myBetGlowGroup.add(pad);
+
+        const outlineGeo = new THREE.EdgesGeometry(padGeo);
+        const outline = new THREE.LineSegments(outlineGeo, this.myBetOutlineMat);
+        outline.rotation.x = -Math.PI / 2;
+        outline.position.set(z.x, 0.024, z.z);
+        this.myBetGlowGroup.add(outline);
       }
     }
 
@@ -404,13 +470,23 @@ export class CrapsScene3D {
       if (!z) continue;
       const count = items.length;
       items.forEach((item, idx) => {
+        const isMine = Boolean(myId && item.player.id === myId);
         const stack = createChipStackMesh(item.player.color, item.amt);
         const spread = Math.min(z.w * 0.72, count * 0.72);
         const offsetX = count === 1 ? 0 : (idx / (count - 1) - 0.5) * spread;
         const offsetZ = /Odds/.test(item.key) ? 0.25 : 0;
         stack.position.set(z.x + offsetX, 0.01, z.z + offsetZ);
-        const badge = createLabelSprite(`$${item.amt}`, 'rgba(10,10,14,0.82)', item.player.color);
-        badge.scale.set(0.92, 0.24, 1);
+        if (isMine && this.myChipRingGeo && this.myChipRingMat) {
+          const ring = new THREE.Mesh(this.myChipRingGeo, this.myChipRingMat);
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(0, 0.015, 0);
+          stack.add(ring);
+        }
+        const badge = isMine
+          ? createLabelSprite(`$${item.amt}`, 'rgba(16,14,10,0.92)', '#fff7db', '#f0c969')
+          : createLabelSprite(`$${item.amt}`, 'rgba(10,10,14,0.82)', item.player.color);
+        if (isMine) badge.scale.set(1.12, 0.30, 1);
+        else badge.scale.set(0.92, 0.24, 1);
         badge.position.set(0, stack.userData.height + 0.25, 0);
         stack.add(badge);
         this.chipGroup.add(stack);

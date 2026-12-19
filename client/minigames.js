@@ -10,7 +10,7 @@ import {
 
 // Manages all 5 seamlessly-morphed 3D mini-games inside CrapsScene3D.
 export class MinigameDirector {
-  constructor(scene3d, audio, { getMyId, getInput, sendSync, onFinish, onHudUpdate }) {
+  constructor(scene3d, audio, { getMyId, getInput, sendSync, onFinish, onHudUpdate, onMorphErupt }) {
     this.s = scene3d;
     this.audio = audio;
     this.getMyId = getMyId;
@@ -18,13 +18,23 @@ export class MinigameDirector {
     this.sendSync = sendSync;
     this.onFinish = onFinish;
     this.onHudUpdate = onHudUpdate;
+    this.onMorphErupt = onMorphErupt;
 
     this.group = new THREE.Group();
     this.s.scene.add(this.group);
+    this.arenaGroup = new THREE.Group();
+    this.group.add(this.arenaGroup);
 
     this.mg = null;
     this.phase = null;
     this.phaseTime = 0;
+    this.morphStage = 'closeup';
+    this.rumblePlayed = false;
+    this.heroDice = [];
+    this.heroBasePos = [];
+    this.morphCenter = new THREE.Vector3();
+    this.morphRing = null;
+    this.morphBall = null;
     this.fighters = [];
     this.remoteState = new Map();
     this.bursts = [];
@@ -50,9 +60,20 @@ export class MinigameDirector {
   }
 
   clearScene() {
-    while (this.group.children.length) {
-      this.group.remove(this.group.children[0]);
+    while (this.arenaGroup.children.length) {
+      this.arenaGroup.remove(this.arenaGroup.children[0]);
     }
+    for (let i = this.group.children.length - 1; i >= 0; i--) {
+      const ch = this.group.children[i];
+      if (ch !== this.arenaGroup) this.group.remove(ch);
+    }
+    this.arenaGroup.visible = true;
+    this.heroDice = [];
+    this.heroBasePos = [];
+    this.morphRing = null;
+    this.morphBall = null;
+    this.morphStage = 'closeup';
+    this.rumblePlayed = false;
     this.fighters = [];
     this.bursts = [];
     this.mitosisDice = [];
@@ -96,7 +117,7 @@ export class MinigameDirector {
 
     if (mg.phase !== prevPhase) {
       if (mg.phase === 'morph') {
-        this.audio.bowlingFanfare();
+        // Fanfare fires when Stage B ('erupt') hits after the close-up rumble.
       } else if (mg.phase === 'playing') {
         this.audio.goHorn();
       } else if (mg.phase === 'outro') {
@@ -104,6 +125,30 @@ export class MinigameDirector {
         this.spawnVictoryBurst();
       }
     }
+    if (mg.phase !== 'morph') {
+      this.activateAcidArena(mg);
+    }
+  }
+
+  activateAcidArena(mg) {
+    this.arenaGroup.visible = true;
+    this.s.setAcidMode(true);
+    this.s.setChipsVisible(false);
+    this.s.setDiceVisible(false);
+    const moodMap = {
+      mitosis: { ambient: 0x50183a, fog: 0x1b0518, accent: 0xff2f7a },
+      brawl: { ambient: 0x4d2208, fog: 0x1f0c02, accent: 0xff7b00 },
+      bowling: { ambient: 0x2a1452, fog: 0x100526, accent: 0xa84cff },
+      launch: { ambient: 0x0a4035, fog: 0x031a16, accent: 0x00f5a0 },
+      hotpotato: { ambient: 0x4f4304, fog: 0x1c1702, accent: 0xffea00 },
+    };
+    this.s.setMoodLight(moodMap[mg.type] || moodMap.mitosis);
+    // Keep heroDice visible for mitosis (they become the first clones); hide otherwise after morph
+    if (this.morphStage === 'erupt' && mg.type !== 'mitosis') {
+      for (const hd of this.heroDice) hd.visible = false;
+    }
+    if (this.morphRing) this.morphRing.visible = false;
+    if (this.morphBall) this.morphBall.visible = false;
   }
 
   receiveRemoteSync(fromId, payload) {
@@ -130,20 +175,57 @@ export class MinigameDirector {
 
   setupMinigame(mg) {
     this.clearScene();
-    this.s.setAcidMode(true);
     this.s.setInteractive(false);
-    this.s.setChipsVisible(false);
     this.s.setDiceVisible(false);
 
-    // Acid mood lighting matched to mini-game
-    const moodMap = {
-      mitosis: { ambient: 0x50183a, fog: 0x1b0518, accent: 0xff2f7a },
-      brawl: { ambient: 0x4d2208, fog: 0x1f0c02, accent: 0xff7b00 },
-      bowling: { ambient: 0x2a1452, fog: 0x100526, accent: 0xa84cff },
-      launch: { ambient: 0x0a4035, fog: 0x031a16, accent: 0x00f5a0 },
-      hotpotato: { ambient: 0x4f4304, fog: 0x1c1702, accent: 0xffea00 },
-    };
-    this.s.setMoodLight(moodMap[mg.type] || moodMap.mitosis);
+    const startsInMorph = mg.phase === 'morph';
+    if (startsInMorph) {
+      // Keep the table classy & real chips visible for the dramatic dice close-up!
+      this.morphStage = 'closeup';
+      this.rumblePlayed = false;
+      this.arenaGroup.visible = false;
+      this.s.setChipsVisible(true);
+      this.s.setAcidMode(false);
+    } else {
+      this.morphStage = 'erupt';
+      this.activateAcidArena(mg);
+    }
+
+    // Create hero morph dice at exact settled positions showing the exact trigger roll
+    const [dp1, dp2] = this.s.getDiceWorldPos();
+    this.morphCenter = dp1.clone().add(dp2).multiplyScalar(0.5);
+    this.morphCenter.y = 0.28;
+    const tr = mg.triggerRoll || { d1: 1, d2: 1 };
+    if (startsInMorph) {
+      const h1 = createDieMesh(0.58);
+      const h2 = createDieMesh(0.58);
+      h1.position.copy(dp1);
+      h2.position.copy(dp2);
+      h1.userData.setValue(tr.d1 || 1);
+      h2.userData.setValue(tr.d2 || 1);
+      this.group.add(h1, h2);
+      this.heroDice = [h1, h2];
+      this.heroBasePos = [dp1.clone(), dp2.clone()];
+
+      // Subtle glowing spotlight ring under the settled dice
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.95, 1.18, 32),
+        new THREE.MeshBasicMaterial({ color: 0xe0b24c, transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(this.morphCenter.x, 0.035, this.morphCenter.z);
+      this.group.add(ring);
+      this.morphRing = ring;
+
+      if (mg.type === 'bowling') {
+        const mb = createCursedBowlingBall(0.95);
+        mb.position.set(this.morphCenter.x, 0.95, this.morphCenter.z);
+        mb.scale.setScalar(0.01);
+        mb.visible = false;
+        this.group.add(mb);
+        this.morphBall = mb;
+      }
+    }
 
     // Create standing cursed chip fighters for every participant
     const count = mg.participants.length;
@@ -162,12 +244,15 @@ export class MinigameDirector {
           ? new THREE.Vector3((idx / Math.max(1, count - 1) - 0.5) * 4.5, 0, 2.3)
           : mg.type === 'launch'
           ? new THREE.Vector3(0, 0, 2.8)
+          : mg.type === 'brawl'
+          ? new THREE.Vector3(Math.cos(angle) * 2.8, 0, Math.sin(angle) * 1.4)
           : new THREE.Vector3(Math.cos(angle) * 3.4, 0, Math.sin(angle) * 1.9);
 
       mesh.position.copy(startPos);
       mesh.userData.setStandProgress(0);
-      this.group.add(mesh);
+      this.arenaGroup.add(mesh);
 
+      const fighterHp = mg.type === 'brawl' ? Math.round(p.hp * 1.45) : p.hp;
       this.fighters.push({
         id: p.id,
         name: p.name,
@@ -177,8 +262,8 @@ export class MinigameDirector {
         weapon: p.weapon,
         tier: p.tier,
         power: p.power,
-        maxHp: p.hp,
-        hp: p.hp,
+        maxHp: fighterHp,
+        hp: fighterHp,
         mesh,
         pos: startPos.clone(),
         vel: new THREE.Vector3(),
@@ -188,6 +273,7 @@ export class MinigameDirector {
         eliminated: false,
         exploded: false,
         cooldown: 0,
+        dashCooldown: 0,
         dashTimer: 0,
         invuln: 0,
         aiTimer: 0,
@@ -197,7 +283,6 @@ export class MinigameDirector {
     });
 
     // Game-specific world morph setup directly starting from live dice positions
-    const [dp1, dp2] = this.s.getDiceWorldPos();
     if (mg.type === 'mitosis') {
       this.mitosisPopStage = 0;
       const d1 = createDieMesh(0.75);
@@ -206,7 +291,7 @@ export class MinigameDirector {
       d2.position.copy(dp2);
       d1.userData.setValue(1);
       d2.userData.setValue(1);
-      this.group.add(d1, d2);
+      this.arenaGroup.add(d1, d2);
       this.mitosisDice.push(
         { mesh: d1, vel: new THREE.Vector3(1.6, 0, 1.2), phase: 0 },
         { mesh: d2, vel: new THREE.Vector3(-1.5, 0, -1.1), phase: 1.4 },
@@ -219,12 +304,12 @@ export class MinigameDirector {
         new THREE.MeshBasicMaterial({ color: 0xff5500, wireframe: true, transparent: true, opacity: 0.45 }),
       );
       ring.position.y = 0.08;
-      this.group.add(ring);
+      this.arenaGroup.add(ring);
       // Giant floating cursed referee die watching from the back
       const refDie = createDieMesh(1.4);
       refDie.position.set(0, 2.5, -3.5);
       refDie.userData.setCursed(true);
-      this.group.add(refDie);
+      this.arenaGroup.add(refDie);
       this.mitosisDice.push({ mesh: refDie, vel: new THREE.Vector3(), ref: true });
     } else if (mg.type === 'bowling') {
       // Elongated neon bowling lane overlay!
@@ -233,25 +318,25 @@ export class MinigameDirector {
         new THREE.MeshPhongMaterial({ color: 0x200a3c, shininess: 180, specular: 0xaa66ff }),
       );
       lane.position.set(0, 0.02, -9.5);
-      this.group.add(lane);
+      this.arenaGroup.add(lane);
       for (const sx of [-3.75, 3.75]) {
         const gutter = new THREE.Mesh(
           new THREE.BoxGeometry(0.35, 0.18, 28),
           new THREE.MeshBasicMaterial({ color: 0xff2f7a }),
         );
         gutter.position.set(sx, 0.08, -9.5);
-        this.group.add(gutter);
+        this.arenaGroup.add(gutter);
       }
       // Giant staring bowling ball revving up down-lane
       const bossBall = createCursedBowlingBall(1.25);
       bossBall.position.set(0, 1.25, -18);
-      this.group.add(bossBall);
+      this.arenaGroup.add(bossBall);
       this.balls.push({ mesh: bossBall, z: -18, x: 0, speed: 0, boss: true, curve: 0 });
       // Spawn screaming decorative pins flanking the lane
       for (let i = 0; i < 8; i++) {
         const pin = createScreamingPin();
         pin.position.set((i % 2 === 0 ? -1 : 1) * 3.1, 0, -2 - Math.floor(i / 2) * 3.5);
-        this.group.add(pin);
+        this.arenaGroup.add(pin);
         this.pins.push({ mesh: pin, alive: true, decor: true });
       }
     } else if (mg.type === 'launch') {
@@ -267,7 +352,7 @@ export class MinigameDirector {
       );
       ramp.position.set(0, 0.55, 2.6);
       ramp.rotation.x = 0.36;
-      this.group.add(ramp);
+      this.arenaGroup.add(ramp);
 
       // Multiplier hoops floating down-course
       const mults = [
@@ -281,7 +366,7 @@ export class MinigameDirector {
           new THREE.MeshBasicMaterial({ color: h.color }),
         );
         torus.position.set(h.x, h.y, h.z);
-        this.group.add(torus);
+        this.arenaGroup.add(torus);
         this.hoops.push({ mesh: torus, ...h, hit: false });
       }
       // Screaming pin pyramid target
@@ -289,7 +374,7 @@ export class MinigameDirector {
         for (let col = 0; col <= row; col++) {
           const pin = createScreamingPin();
           pin.position.set((col - row / 2) * 0.9, 0, -18 - row * 0.85);
-          this.group.add(pin);
+          this.arenaGroup.add(pin);
           this.pins.push({ mesh: pin, alive: true, decor: false });
         }
       }
@@ -299,7 +384,7 @@ export class MinigameDirector {
         new THREE.MeshBasicMaterial({ color: 0xff1744 }),
       );
       shred.position.set(2.2, 2.2, -11);
-      this.group.add(shred);
+      this.arenaGroup.add(shred);
       this.launchState = {
         shot: 1,
         maxShots: 3,
@@ -319,7 +404,7 @@ export class MinigameDirector {
       this.potato = createDieMesh(0.7);
       this.potato.userData.setCursed(true);
       this.potato.position.set(0, 1.8, 0);
-      this.group.add(this.potato);
+      this.arenaGroup.add(this.potato);
       this.potatoHolderId = this.fighters[0]?.id || null;
       this.potatoTimer = 5.5;
 
@@ -335,7 +420,7 @@ export class MinigameDirector {
           new THREE.MeshPhongMaterial({ color: 0xff2f7a, emissive: 0x550022, shininess: 180 }),
         );
         b.position.set(bx, 0.28, bz);
-        this.group.add(b);
+        this.arenaGroup.add(b);
         this.bumpers.push({ x: bx, z: bz, r: 0.78, mesh: b });
       }
     }
@@ -420,25 +505,109 @@ export class MinigameDirector {
     if (!this.mg) return;
     this.phaseTime += dt;
 
-    // 1. MORPH PHASE: Dramatic camera swoop & chips standing up / dice mutating!
+    // 1. MORPH PHASE: Stage A (Close-Up & Rumble on exact rolled dice) -> Stage B (Erupt & Morph!)
     if (this.phase === 'morph') {
-      const p = Math.min(1, this.phaseTime / (this.mg.meta.morphMs / 1000));
+      const closeupDur = 1.85;
+      const totalDur = Math.max(3.5, this.mg.meta.morphMs / 1000);
+      if (this.phaseTime < closeupDur) {
+        // Stage A: Macro zoom right onto the settled dice!
+        const c = this.morphCenter;
+        const rumble = Math.max(0, (this.phaseTime - 0.65) / (closeupDur - 0.65));
+        if (rumble > 0 && !this.rumblePlayed) {
+          this.rumblePlayed = true;
+          this.audio.diceRumble();
+        }
+        this.heroDice.forEach((hd, i) => {
+          const base = this.heroBasePos[i];
+          const j = rumble * 0.095;
+          hd.position.set(
+            base.x + (Math.random() - 0.5) * j,
+            base.y + rumble * 0.22 + Math.abs(Math.sin(t * 28 + i)) * rumble * 0.06,
+            base.z + (Math.random() - 0.5) * j,
+          );
+          hd.scale.setScalar(1 + Math.sin(t * 24) * 0.09 * rumble + rumble * 0.14);
+          if (rumble > 0.68) hd.userData.setMorphProgress((rumble - 0.68) / 0.32 * 0.45);
+        });
+        if (this.morphRing) {
+          const pulse = 1 + Math.sin(t * (8 + rumble * 24)) * 0.1;
+          this.morphRing.scale.setScalar(pulse);
+          this.morphRing.material.color.setHex(rumble > 0.35 ? 0xff2f7a : 0xe0b24c);
+        }
+        if (rumble > 0.2) this.s.addScreenShake(rumble * 0.14);
+        this.s.cameraOverride = {
+          pos: new THREE.Vector3(c.x + Math.sin(t * 1.1) * 0.22, 2.35 - rumble * 0.25, c.z + 2.65 - rumble * 0.35),
+          look: new THREE.Vector3(c.x, 0.26 + rumble * 0.14, c.z),
+        };
+        return;
+      }
+
+      // Crossed into Stage B: ERUPT into acid bowling-alley chaos!
+      if (this.morphStage !== 'erupt') {
+        this.morphStage = 'erupt';
+        this.arenaGroup.visible = true;
+        this.s.setChipsVisible(false);
+        this.s.setAcidMode(true);
+        const moodMap = {
+          mitosis: { ambient: 0x50183a, fog: 0x1b0518, accent: 0xff2f7a },
+          brawl: { ambient: 0x4d2208, fog: 0x1f0c02, accent: 0xff7b00 },
+          bowling: { ambient: 0x2a1452, fog: 0x100526, accent: 0xa84cff },
+          launch: { ambient: 0x0a4035, fog: 0x031a16, accent: 0x00f5a0 },
+          hotpotato: { ambient: 0x4f4304, fog: 0x1c1702, accent: 0xffea00 },
+        };
+        this.s.setMoodLight(moodMap[this.mg.type] || moodMap.mitosis);
+        if (this.morphRing) this.morphRing.visible = false;
+        this.audio.bowlingFanfare();
+        this.s.addScreenShake(0.35);
+        this.spawnBurst(this.morphCenter, this.mg.meta.accent || '#ff2f7a', 20);
+        if (this.mg.type === 'mitosis') {
+          // Seamless handoff: heroDice hide while identical mitosisDice take over at exact positions
+          for (const hd of this.heroDice) hd.visible = false;
+        }
+        if (this.mg.type === 'bowling' && this.morphBall) {
+          this.morphBall.visible = true;
+        }
+        if (this.onMorphErupt) this.onMorphErupt(this.mg);
+      }
+
+      const p = Math.min(1, (this.phaseTime - closeupDur) / (totalDur - closeupDur));
       for (const f of this.fighters) {
-        f.mesh.userData.setStandProgress(Math.min(1, p * 1.35));
+        f.mesh.userData.setStandProgress(Math.min(1, p * 1.4));
         f.mesh.userData.animate(dt, t, 0);
       }
+
       if (this.mg.type === 'mitosis') {
         for (const d of this.mitosisDice) {
-          d.mesh.userData.setMorphProgress(p);
-          d.mesh.position.x += (Math.random() - 0.5) * 0.08 * p;
-          d.mesh.scale.setScalar(1 + Math.sin(t * 26) * 0.14 * p);
+          d.mesh.userData.setMorphProgress(Math.min(1, 0.35 + p));
+          d.mesh.position.x += (Math.random() - 0.5) * 0.08 * (1 - p);
+          d.mesh.scale.setScalar(1 + Math.sin(t * 26) * 0.14);
         }
-        if (p > 0.55 && this.mitosisPopStage === 0) this.mitosisCloneStep();
-        if (p > 0.85 && this.mitosisPopStage === 1) this.mitosisCloneStep();
+        if (p > 0.22 && this.mitosisPopStage === 0) this.mitosisCloneStep();
+        if (p > 0.62 && this.mitosisPopStage === 1) this.mitosisCloneStep();
+      } else if (this.mg.type === 'bowling' && this.morphBall) {
+        this.heroDice.forEach((hd) => {
+          hd.position.lerp(this.morphCenter, Math.min(1, dt * 8));
+          hd.scale.setScalar(Math.max(0.01, 1 - p * 2.2));
+        });
+        this.morphBall.scale.setScalar(Math.min(1.25, 0.15 + p * 1.35));
+        this.morphBall.position.z = this.morphCenter.z - Math.max(0, p - 0.45) * 18;
+        this.morphBall.rotation.x -= dt * 8;
+      } else if (this.mg.type === 'brawl' || this.mg.type === 'launch' || this.mg.type === 'hotpotato') {
+        this.heroDice.forEach((hd, i) => {
+          hd.position.y = 0.5 + p * 2.2;
+          hd.rotation.y += dt * 9;
+          hd.rotation.x += dt * 7;
+          if (this.mg.type === 'hotpotato') {
+            hd.position.lerp(this.morphCenter.clone().add(new THREE.Vector3(0, 1.8, 0)), Math.min(1, dt * 5));
+          } else {
+            hd.position.x += (i === 0 ? -1 : 1) * dt * 0.6;
+          }
+          hd.scale.setScalar(Math.max(0.01, 1 - Math.max(0, p - 0.5) * 2.1));
+        });
       }
+
       this.s.cameraOverride = {
-        pos: new THREE.Vector3(Math.sin(p * 1.2) * 3.5, 4.8 - p * 1.2, 7.6 - p * 1.8),
-        look: new THREE.Vector3(0, 0.7, 0),
+        pos: new THREE.Vector3(Math.sin(p * 1.2) * 3.5, 2.5 + p * 2.3, 3.0 + p * 4.4),
+        look: new THREE.Vector3(0, 0.6, 0),
       };
       return;
     }
@@ -548,6 +717,7 @@ export class MinigameDirector {
   driveFighterMovement(f, input, dt, speed = 5.4, boundsX = 5.8, boundsZ = 2.8, canFallOff = false) {
     if (f.eliminated) return;
     f.cooldown = Math.max(0, f.cooldown - dt);
+    f.dashCooldown = Math.max(0, (f.dashCooldown || 0) - dt);
     f.invuln = Math.max(0, f.invuln - dt);
     f.dashTimer = Math.max(0, f.dashTimer - dt);
 
@@ -559,9 +729,9 @@ export class MinigameDirector {
       mz /= mag;
     }
 
-    if (input.dash && f.dashTimer <= 0 && f.cooldown <= 0) {
+    if (input.dash && f.dashTimer <= 0 && (f.dashCooldown || 0) <= 0) {
       f.dashTimer = 0.2;
-      f.cooldown = 0.85;
+      f.dashCooldown = 0.85;
       const dx = mag > 0.1 ? mx : Math.sin(f.facing);
       const dz = mag > 0.1 ? mz : Math.cos(f.facing);
       f.vel.x += dx * 12;
@@ -578,7 +748,44 @@ export class MinigameDirector {
       f.mesh.rotation.y = f.facing;
     }
 
-    if (canFallOff) {
+    if (canFallOff === 'electric') {
+      const hitX = Math.abs(f.pos.x) > boundsX;
+      const hitZ = Math.abs(f.pos.z) > boundsZ;
+      if (hitX || hitZ) {
+        if (hitX) {
+          f.pos.x = Math.sign(f.pos.x) * boundsX;
+          f.vel.x *= -0.75;
+        }
+        if (hitZ) {
+          f.pos.z = Math.sign(f.pos.z) * boundsZ;
+          f.vel.z *= -0.75;
+        }
+        if (f.invuln <= 0) {
+          f.invuln = 0.35;
+          f.hp = Math.max(0, f.hp - 6);
+          f.mesh.userData.triggerHit();
+          this.spawnBurst(f.pos, '#00e5ff', 10);
+          this.audio.hit(2);
+          if (f.id === this.getMyId()) this.s.addScreenShake(0.18);
+          if (f.hp <= 0) {
+            f.eliminated = true;
+            this.audio.scream(0.9 + Math.random() * 0.4);
+            this.spawnBurst(f.pos, f.color, 22);
+            const ash = createSkeletonAsh();
+            ash.position.copy(f.pos);
+            this.group.add(ash);
+            if (f.lastHitBy) {
+              const killer = this.fighters.find((x) => x.id === f.lastHitBy);
+              if (killer) {
+                killer.kos++;
+                killer.score += 120;
+              }
+            }
+            f.mesh.visible = false;
+          }
+        }
+      }
+    } else if (canFallOff) {
       if (Math.abs(f.pos.x) > boundsX || Math.abs(f.pos.z) > boundsZ) {
         f.eliminated = true;
         f.hp = 0;
@@ -741,13 +948,15 @@ export class MinigameDirector {
       else this.audio.hit(f.tier);
 
       for (const other of this.fighters) {
-        if (other === f || other.eliminated) continue;
+        if (other === f || other.eliminated || other.invuln > 0) continue;
         const reach = 1.65 + f.tier * 0.22;
         if (other.pos.distanceTo(f.pos) < reach) {
-          const kb = 7.5 + f.power * 5.2;
+          const missing = 1 - other.hp / other.maxHp;
+          const kb = (4.2 + f.power * 2.2) * (0.7 + missing * 1.15);
           const dir = other.pos.clone().sub(f.pos).setY(0).normalize();
           other.vel.add(dir.multiplyScalar(kb));
-          other.hp = Math.max(0, other.hp - Math.round(11 * f.power));
+          other.hp = Math.max(0, other.hp - Math.round(9 * f.power));
+          other.invuln = 0.34;
           other.lastHitBy = f.id;
           other.mesh.userData.triggerHit();
           f.score += Math.round(25 * f.power);
@@ -771,7 +980,7 @@ export class MinigameDirector {
     for (const f of this.fighters) {
       if (f.eliminated) continue;
       if (f.id === myId || (!this.fighters.some((x) => x.id === myId) && f === this.fighters[0])) {
-        this.driveFighterMovement(f, input, dt, 5.2, 5.8, 2.9, true);
+        this.driveFighterMovement(f, input, dt, 5.2, 5.8, 2.9, 'electric');
         if (input.action && f.cooldown <= 0) performAttack(f);
       } else {
         this.applyRemoteOrAI(f, dt, () => {
@@ -781,8 +990,8 @@ export class MinigameDirector {
           const target = foes[0];
           const dir = target.pos.clone().sub(f.pos).setY(0).normalize();
           const dist = target.pos.distanceTo(f.pos);
-          this.driveFighterMovement(f, { x: dir.x, z: dir.z, dash: dist > 2.2 && Math.random() < 0.03 }, dt, 4.1, 5.8, 2.9, true);
-          if (dist < 1.9 && f.cooldown <= 0 && Math.random() < 0.25) performAttack(f);
+          this.driveFighterMovement(f, { x: dir.x, z: dir.z, dash: dist > 2.2 && Math.random() < 0.03 }, dt, 4.1, 5.8, 2.9, 'electric');
+          if (dist < 1.9 && f.cooldown <= 0 && Math.random() < 0.14) performAttack(f);
         });
       }
     }

@@ -108,6 +108,41 @@ export class AudioEngine {
     this.noise(0.06, 1200, 'lowpass', 0.18, 1);
   }
 
+  diceRumble() {
+    if (!this.ready()) return;
+    const t = this.ctx.currentTime;
+    // Rising sub-bass tremble
+    const sub = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoG = this.ctx.createGain();
+    const g = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(52, t);
+    sub.frequency.exponentialRampToValueAtTime(118, t + 1.2);
+    lfo.frequency.setValueAtTime(16, t);
+    lfo.frequency.linearRampToValueAtTime(34, t + 1.2);
+    lfoG.gain.value = 14;
+    lfo.connect(lfoG);
+    lfoG.connect(sub.frequency);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220, t);
+    lp.frequency.exponentialRampToValueAtTime(680, t + 1.2);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.24, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.28);
+    sub.connect(lp);
+    lp.connect(g);
+    g.connect(this.master);
+    sub.start(t);
+    lfo.start(t);
+    sub.stop(t + 1.32);
+    lfo.stop(t + 1.32);
+    // Eerie rising detuned whine
+    this.tone(180, 1.15, 'sine', 0.07, 660, 0.08);
+    this.noise(1.1, 340, 'lowpass', 0.16, 1.4, 0.05);
+  }
+
   mitosisPop(step = 0) {
     const base = 220 * Math.pow(1.18, Math.min(10, step));
     this.tone(base, 0.11, 'sine', 0.32, base * 2.8);

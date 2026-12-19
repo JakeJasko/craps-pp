@@ -225,3 +225,27 @@ test('center bets pay their odds and come down after one roll', () => {
     assert.deepEqual(t.players.a.bets, {});
   }
 });
+
+test('winning lines report stay: true only for bets that stay up', () => {
+  const t = table('a');
+  E.placeBet(t, 'a', 'pass', 10);
+  E.placeBet(t, 'a', 'field', 10);
+  const comeOut = E.resolveRoll(t, 4, 5, 1); // 9: field wins & comes down, point 9
+  const fieldLine = comeOut.results.a.lines.find((l) => l.key === 'field');
+  assert.equal(fieldLine.outcome, 'win');
+  assert.equal(fieldLine.stay, undefined);
+
+  E.placeBet(t, 'a', 'place6', 12);
+  E.placeBet(t, 'a', 'hard8', 10);
+  const r6 = E.resolveRoll(t, 2, 4, 2); // place 6 wins & stays up
+  const p6Line = r6.results.a.lines.find((l) => l.key === 'place6');
+  assert.equal(p6Line.stay, true);
+
+  const r8 = E.resolveRoll(t, 4, 4, 3); // hard 8 wins & stays up
+  const h8Line = r8.results.a.lines.find((l) => l.key === 'hard8');
+  assert.equal(h8Line.stay, true);
+
+  const r9 = E.resolveRoll(t, 4, 5, 4); // pass wins & comes down
+  const passLine = r9.results.a.lines.find((l) => l.key === 'pass');
+  assert.equal(passLine.stay, undefined);
+});

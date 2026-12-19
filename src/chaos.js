@@ -35,10 +35,12 @@ export const MINIGAME_META = {
     triggerLabel: 'Snake Eyes (1-1)',
     premise:
       'The dice sprout bloodshot eyes and aggressively clone: 2 → 4 → 8 → 16 → SWARM! Run for your ceramic life, stomp golden pips, and shove rivals into the horde.',
+    flavor: 'The dice sprout bloodshot eyes and clone into a swarm (2 → 4 → 8 → 16!).',
+    objective: 'Survive the horde, stomp golden pips for points, and shove rivals into the dice.',
     controlsDesktop: 'WASD / Arrows: Run · Space: Shove / Jump · Shift: Panic Dash',
     controlsMobile: 'Stick: Run · SHOVE: Knockback · DASH: Panic Sprint',
     accent: '#ff2f7a',
-    morphMs: 2800,
+    morphMs: 5200,
     introTimeoutMs: 15000,
     countdownMs: 3000,
     durationMs: 20000,
@@ -50,14 +52,16 @@ export const MINIGAME_META = {
     subtitle: 'YOUR BIGGEST BET FIGHTS TO THE DEATH',
     triggerLabel: 'Doubles / Hardways',
     premise:
-      'Every player’s biggest betted chip stands up, grows limbs, and pulls a weapon scaled to its dollar value. Knock rivals off the electrified felt!',
+      'Every player’s biggest betted chip stands up, grows limbs, and pulls a weapon scaled to its dollar value. Slam rivals into the electrified cage rails and shatter them!',
+    flavor: 'Your biggest betted chip grows limbs and grabs a weapon scaled to its dollar value.',
+    objective: 'Slam rival chips into the electrified cage rails and shatter them.',
     controlsDesktop: 'WASD / Arrows: Move · Space / Click: Swing · Shift: Dash-Slam',
     controlsMobile: 'Stick: Move · SLASH: Attack · SLAM: Heavy Dash',
     accent: '#ff7b00',
-    morphMs: 2800,
+    morphMs: 5200,
     introTimeoutMs: 15000,
     countdownMs: 3000,
-    durationMs: 22000,
+    durationMs: 32000,
     outroMs: 4200,
   },
   bowling: {
@@ -67,10 +71,12 @@ export const MINIGAME_META = {
     triggerLabel: 'Seven-Out',
     premise:
       'The seven-dice fuse into a grinning 2-ton purple bowling ball tearing down the felt lane. Dodge the cursed strikes and snatch spilled casino gold!',
+    flavor: 'The seven-dice fuse into a 2-ton purple bowling ball tearing down the felt.',
+    objective: 'Dodge the cursed strikes and snatch spilled casino gold.',
     controlsDesktop: 'A / D or ← / →: Strafe · W / S: Depth · Space: Dive-Dodge',
     controlsMobile: 'Stick: Dodge · DIVE: Roll Under / Leap',
     accent: '#a84cff',
-    morphMs: 2800,
+    morphMs: 5200,
     introTimeoutMs: 15000,
     countdownMs: 3000,
     durationMs: 19000,
@@ -83,10 +89,12 @@ export const MINIGAME_META = {
     triggerLabel: 'Yo-11 / Point Made',
     premise:
       'The felt warps into a neon bowling-pin launchpad! You get 3 shots: lock power, steer mid-air through multiplier hoops, demolish screaming pins, and avoid the TAX SHREDDER.',
+    flavor: 'The felt warps into a neon bowling-pin launchpad — you get 3 shots.',
+    objective: 'Lock power, steer through multiplier hoops, smash pins, and avoid the Tax Shredder.',
     controlsDesktop: 'Space: Lock Power & Fire · A / D / W / S: Air-Steer',
     controlsMobile: 'FIRE: Lock & Launch · Stick: Air-Steer',
     accent: '#00f5a0',
-    morphMs: 2800,
+    morphMs: 5200,
     introTimeoutMs: 15000,
     countdownMs: 3000,
     durationMs: 20000,
@@ -99,10 +107,12 @@ export const MINIGAME_META = {
     triggerLabel: 'Ace-Deuce (3)',
     premise:
       'A ticking, screaming 3-eyed die glues itself to a random chip. Dash into someone to pass the curse before it blows $150 straight into everyone else’s pockets!',
+    flavor: 'A ticking, screaming 3-eyed die glues itself to a random chip.',
+    objective: 'Dash into a rival to pass the curse before it blows $150 to everyone else.',
     controlsDesktop: 'WASD / Arrows: Chase / Flee · Space / Shift: Lunge-Tag Dash',
     controlsMobile: 'Stick: Move · DASH: Lunge-Tag Pass',
     accent: '#ffea00',
-    morphMs: 2800,
+    morphMs: 5200,
     introTimeoutMs: 15000,
     countdownMs: 3000,
     durationMs: 18000,
@@ -232,6 +242,46 @@ export function getChipFighterStats(player) {
   };
 }
 
+export function formatTriggerRoll(type, roll, table = null) {
+  const defaults = {
+    mitosis: { d1: 1, d2: 1, total: 2 },
+    brawl: { d1: 4, d2: 4, total: 8 },
+    bowling: { d1: 3, d2: 4, total: 7, sevenOut: true },
+    launch: { d1: 5, d2: 6, total: 11 },
+    hotpotato: { d1: 1, d2: 2, total: 3 },
+  };
+  const r = roll || defaults[type] || { d1: 1, d2: 1, total: 2 };
+  const d1 = r.d1 ?? 1;
+  const d2 = r.d2 ?? 1;
+  const total = r.total ?? d1 + d2;
+  let headline = `${total}!`;
+  let tease = 'Something weird is happening…';
+
+  if (type === 'mitosis' || (d1 === 1 && d2 === 1)) {
+    headline = 'SNAKE EYES!';
+    tease = 'Wait… why are the dice shaking?';
+  } else if (type === 'bowling' || r.sevenOut) {
+    headline = 'SEVEN OUT!';
+    tease = 'Seven out… the dice are fusing!';
+  } else if (type === 'brawl' || (d1 === d2 && d1 >= 2)) {
+    headline = `HARD ${total}!`;
+    tease = 'Doubles! The chips are waking up…';
+  } else if (r.pointMade) {
+    headline = `POINT ${total} MADE!`;
+    tease = 'Hot roll! The felt is warping…';
+  } else if (type === 'launch' || total === 11) {
+    headline = 'YO-ELEVEN!';
+    tease = 'Yo-11! The table is tilting into orbit…';
+  } else if (type === 'hotpotato' || total === 3) {
+    headline = 'ACE-DEUCE!';
+    tease = 'Wait… is that die ticking?!';
+  }
+
+  const shooterId = r.shooter || table?.shooter || null;
+  const shooterName = (shooterId && table?.players?.[shooterId]?.name) || null;
+  return { d1, d2, total, headline, tease, shooterName };
+}
+
 export function createMinigame(t, type, triggerRoll = null, now = Date.now(), rng = Math.random) {
   const meta = MINIGAME_META[type];
   if (!meta) throw new Error(`Unknown minigame type: ${type}`);
@@ -277,7 +327,7 @@ export function createMinigame(t, type, triggerRoll = null, now = Date.now(), rn
     type,
     meta,
     phase: 'morph', // 'morph' | 'intro' | 'countdown' | 'playing' | 'outro'
-    triggerRoll: triggerRoll ? { d1: triggerRoll.d1, d2: triggerRoll.d2, total: triggerRoll.total } : null,
+    triggerRoll: formatTriggerRoll(type, triggerRoll, t),
     seed: Math.floor(rng() * 0x7fffffff),
     participants,
     ready,
