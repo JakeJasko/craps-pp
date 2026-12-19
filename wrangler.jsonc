@@ -1,7 +1,8 @@
 {
-  "name": "craps-live",
+  "name": "craps-pp",
   "main": "src/worker.js",
   "compatibility_date": "2025-11-01",
+  "routes": [{ "pattern": "craps.jakejasko.com", "custom_domain": true }],
   // Page files are bundled into the Worker as text and served by it (no separate asset upload).
   "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/public/*.js"], "fallthrough": true }],
   "durable_objects": {

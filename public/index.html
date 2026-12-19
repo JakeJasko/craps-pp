@@ -3,170 +3,238 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#121315" />
-  <title>Craps. Live table</title>
+  <meta name="theme-color" content="#111317" />
+  <title>Craps. — Live Table</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='10' y='10' width='80' height='80' rx='16' fill='%23c8323a'/><circle cx='32' cy='32' r='9' fill='white'/><circle cx='50' cy='50' r='9' fill='white'/><circle cx='68' cy='68' r='9' fill='white'/></svg>" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/">Craps.</a>
-    <div class="topbar-actions">
-      <button id="btnShare" class="btn ghost hidden">Table <b id="tableCode"></b> ⤴</button>
-      <button id="btnLeaderboard" class="btn ghost">Leaderboard</button>
-    </div>
-  </header>
-
-  <!-- Sign in: name + PIN -->
-  <section id="screenJoin" class="screen hidden">
-    <div class="card">
-      <h1>Pick a name</h1>
-      <p class="muted">Your name shows on the leaderboard. Use the 4-digit PIN to get your name back on another phone.</p>
+  <!-- Join Screen -->
+  <section id="screenJoin" class="screen center-screen hidden">
+    <div class="card glow-card">
+      <div class="logo-big">Craps<span class="neon-plus">.</span></div>
+      <p class="subtitle">Play craps with friends. Play money only.</p>
       <form id="joinForm" autocomplete="off">
-        <label>Name <input id="joinName" maxlength="16" required placeholder="e.g. Sam" /></label>
-        <label>PIN <input id="joinPin" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="4 digits" /></label>
+        <label>Player Name <input id="joinName" maxlength="16" required placeholder="e.g. Sam" /></label>
+        <label>4-Digit PIN <input id="joinPin" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="1234" /></label>
         <p id="joinError" class="error"></p>
-        <button class="btn gold big" type="submit">Let's play</button>
+        <button class="btn neon big" type="submit">Let's play</button>
       </form>
+      <button id="btnLbJoin" class="btn ghost full" type="button">Leaderboard</button>
     </div>
   </section>
 
-  <!-- Lobby -->
-  <section id="screenLobby" class="screen hidden">
-    <div class="card">
-      <h1>Hey, <span id="lobbyName"></span></h1>
-      <p class="muted">Start a table and text the link to your friends. Play money only.</p>
-      <button id="btnNewTable" class="btn gold big">Start a table</button>
-      <div class="or">or join one</div>
+  <!-- Lobby Screen -->
+  <section id="screenLobby" class="screen center-screen hidden">
+    <div class="card glow-card">
+      <div class="logo-big">Craps<span class="neon-plus">.</span></div>
+      <p class="subtitle">Hey, <strong id="lobbyName"></strong>. Start a table and share the link with your friends.</p>
+      <button id="btnNewTable" class="btn neon big" type="button">Start a table</button>
+      <div class="divider"><span>OR JOIN CODE</span></div>
       <form id="codeForm" class="row">
         <input id="codeInput" maxlength="4" placeholder="CODE" autocapitalize="characters" />
-        <button class="btn" type="submit">Join</button>
+        <button class="btn" type="submit">JOIN</button>
       </form>
-      <button id="btnSignOut" class="btn link">Not you? Switch name</button>
+      <div class="row lobby-links">
+        <button id="btnLbLobby" class="btn ghost" type="button">Leaderboard</button>
+        <button id="btnSignOut" class="btn ghost" type="button">Switch Name</button>
+      </div>
     </div>
   </section>
 
-  <!-- Table -->
-  <section id="screenTable" class="screen hidden">
-    <div id="conn" class="conn hidden">Reconnecting…</div>
-    <div id="players" class="players"></div>
+  <!-- Main 3D Table Screen -->
+  <section id="screenTable" class="screen table-screen hidden">
+    <!-- Full-screen Three.js WebGL Stage -->
+    <div id="stage3d"></div>
 
-    <div class="statusbar">
-      <span id="phasePill" class="pill">Opening roll</span>
-      <span id="rollNo" class="muted small">Roll 00</span>
-      <div class="bank">
-        <div><small>Available</small><b id="bankroll">0</b></div>
-        <div><small>On table</small><b id="onTable">0</b></div>
-      </div>
-    </div>
-
-    <div class="felt-wrap">
-      <div id="felt" class="felt">
-        <div class="numbers">
-          <div class="num" data-n="4"><span class="lbl">4</span><span class="pays">9:5</span><div class="chips"></div></div>
-          <div class="num" data-n="5"><span class="lbl">5</span><span class="pays">7:5</span><div class="chips"></div></div>
-          <div class="num" data-n="6"><span class="lbl script">Six</span><span class="pays">7:6</span><div class="chips"></div></div>
-          <div class="num" data-n="8"><span class="lbl">8</span><span class="pays">7:6</span><div class="chips"></div></div>
-          <div class="num" data-n="9"><span class="lbl script">Nine</span><span class="pays">7:5</span><div class="chips"></div></div>
-          <div class="num" data-n="10"><span class="lbl">10</span><span class="pays">9:5</span><div class="chips"></div></div>
+    <!-- Top Floating Chrome (flex column so wrapped bars never overlap player pills) -->
+    <div id="hudChrome" class="hud-chrome">
+      <header class="hud-top">
+        <div class="hud-left">
+          <a id="brandLogo" class="brand" href="/">Craps<span>.</span></a>
+          <button id="btnShare" class="btn pill-btn" title="Copy invite link">Table <b id="tableCode">----</b> ⤴</button>
+          <span id="phasePill" class="phase-pill">COME OUT</span>
+          <span id="conn" class="conn-badge hidden">Reconnecting…</span>
         </div>
-        <div class="zone come" data-bet="come"><span class="lbl big">Come</span><div class="chips"></div></div>
-        <div class="zone dc" data-bet="dc"><span class="lbl">Don't Come <small>Bar 12</small></span><div class="chips"></div></div>
-        <div class="zone field" data-bet="field">
-          <span class="lbl">Field</span>
-          <span class="fieldnums"><i>2</i> 3 4 9 10 11 <i>12</i></span>
-          <small>2 pays double · 12 pays triple</small>
-          <div class="chips"></div>
-        </div>
-        <div class="center">
-          <div class="center-head">Hardways <small>off on come-out · stay up</small></div>
-          <div class="grid4 hards">
-            <div class="zone sm" data-bet="hard4"><span class="pips">⚁⚁</span><span class="lbl">Hard 4</span><small>7:1</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="hard6"><span class="pips">⚂⚂</span><span class="lbl">Hard 6</span><small>9:1</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="hard8"><span class="pips">⚃⚃</span><span class="lbl">Hard 8</span><small>9:1</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="hard10"><span class="pips">⚄⚄</span><span class="lbl">Hard 10</span><small>7:1</small><div class="chips"></div></div>
-          </div>
-          <div class="center-head">One roll</div>
-          <div class="zone sm seven" data-bet="any7"><span class="lbl">Any Seven</span><small>4:1</small><div class="chips"></div></div>
-          <div class="grid4">
-            <div class="zone sm" data-bet="prop2"><span class="pips">⚀⚀</span><span class="lbl">2</span><small>30:1</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="prop3"><span class="pips">⚀⚁</span><span class="lbl">3</span><small>15:1</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="prop11"><span class="pips">⚄⚅</span><span class="lbl">11</span><small>15:1</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="prop12"><span class="pips">⚅⚅</span><span class="lbl">12</span><small>30:1</small><div class="chips"></div></div>
-          </div>
-          <div class="grid3">
-            <div class="zone sm" data-bet="anyCraps"><span class="lbl">Any Craps</span><small>7:1</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="horn"><span class="lbl">Horn</span><small>2·3·11·12 split</small><div class="chips"></div></div>
-            <div class="zone sm" data-bet="ce"><span class="lbl">C &amp; E</span><small>craps + 11 split</small><div class="chips"></div></div>
-          </div>
-        </div>
-        <div class="line">
-          <div class="zone dp" data-bet="dp"><span class="lbl">Don't Pass Bar <small>Bar 12</small></span><div class="chips"></div></div>
-          <div class="zone odds" data-bet="dpOdds"><span class="lbl small">Lay odds</span><div class="chips"></div></div>
-        </div>
-        <div class="line">
-          <div class="zone pass" data-bet="pass"><span class="lbl big">Pass Line</span><small>Pays even money</small><div class="chips"></div></div>
-          <div class="zone odds" data-bet="passOdds"><span class="lbl small">Take odds</span><div class="chips"></div></div>
-        </div>
-        <div id="dice" class="dice"><div class="die"></div><div class="die"></div></div>
-      </div>
-    </div>
-
-    <div class="controls">
-      <div class="rack-row">
-        <span class="small b">Chip rack</span>
-        <div id="rack" class="rack"></div>
-      </div>
-      <div class="row">
-        <label class="small b">Number bets
-          <select id="numMode">
-            <option value="place">Place</option>
-            <option value="comeOdds">Come odds</option>
-            <option value="dcOdds">Don't come odds</option>
+        <div class="hud-right">
+          <select id="chaosSelect" class="chaos-select hidden" title="Table Chaos Level">
+            <option value="mild">😇 Mild</option>
+            <option value="unhinged" selected>🤪 Unhinged</option>
+            <option value="overdose">☢ Acid Overdose</option>
           </select>
-        </label>
-      </div>
-      <div class="row">
-        <button id="btnMyBets" class="btn">My bets</button>
-        <button id="btnUndo" class="btn">Undo</button>
-        <button id="btnClear" class="btn">Clear open bets</button>
-        <button id="btnRefill" class="btn hidden">Refill</button>
-      </div>
-      <div class="rollbox">
-        <div>
-          <b id="rollTitle">Ready to roll</b>
-          <div id="rollSub" class="muted small">Pick a chip and tap a bet on the table.</div>
+          <button id="btnForceChaos" class="btn pill-btn chaos-btn hidden" type="button">⚡ Chaos</button>
+          <button id="btnCam" class="btn pill-btn icon-btn" type="button" title="Switch camera view" aria-label="Switch camera view"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
+          <button id="btnMute" class="btn pill-btn icon-btn" type="button" title="Toggle sound" aria-label="Toggle sound" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
+          <button id="btnLeaderboard" class="btn pill-btn" type="button" title="Leaderboard">Leaderboard</button>
         </div>
-        <button id="btnRoll" class="btn gold roll">Roll<br />dice ⚄</button>
-        <button id="btnSkip" class="btn hidden">Skip shooter</button>
+      </header>
+
+      <!-- Player Strip & History -->
+      <div class="hud-players-wrap">
+        <div id="players" class="players-strip"></div>
+        <div id="historyStrip" class="history-strip"></div>
       </div>
     </div>
 
-    <details class="panel" open>
-      <summary>Roll history</summary>
-      <div id="history" class="history muted small">Rolls show up here.</div>
-    </details>
-    <details class="panel" open>
-      <summary>Table feed</summary>
-      <ul id="feed" class="feed small"></ul>
-    </details>
+    <!-- Collapsible Force Chaos Party/Dev Drawer -->
+    <aside id="chaosDrawer" class="chaos-drawer hidden" role="dialog" aria-label="Host chaos controls">
+      <div class="drawer-head">
+        <span>⚡ FORCE CHAOS</span>
+        <button id="btnCloseChaos" class="btn-x" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="drawer-group">
+        <h4>Mini-Games (Instant Morph)</h4>
+        <div class="drawer-grid">
+          <button class="btn tiny" data-force="minigame" data-target="mitosis">🐍 Mitosis</button>
+          <button class="btn tiny" data-force="minigame" data-target="brawl">⚔ Brawl</button>
+          <button class="btn tiny" data-force="minigame" data-target="bowling">🎳 Bowling</button>
+          <button class="btn tiny" data-force="minigame" data-target="launch">🚀 Launch</button>
+          <button class="btn tiny" data-force="minigame" data-target="hotpotato">💣 Potato</button>
+        </div>
+      </div>
+      <div class="drawer-group">
+        <h4>Natural Disasters</h4>
+        <div class="drawer-grid">
+          <button class="btn tiny" data-force="disaster" data-target="flood">🌊 Flood</button>
+          <button class="btn tiny" data-force="disaster" data-target="lightning">⚡ Lightning</button>
+          <button class="btn tiny" data-force="disaster" data-target="tornado">🌪 Tornado</button>
+          <button class="btn tiny" data-force="disaster" data-target="earthquake">🌋 Quake</button>
+          <button class="btn tiny" data-force="disaster" data-target="acid_rain">🧪 Acid Rain</button>
+          <button class="btn tiny" data-force="disaster" data-target="meteor">☄ Meteor</button>
+        </div>
+      </div>
+      <div class="drawer-group">
+        <h4>Rigged Test Rolls</h4>
+        <div class="drawer-grid">
+          <button class="btn tiny" data-force="roll" data-d1="1" data-d2="1">1-1 Snake Eyes</button>
+          <button class="btn tiny" data-force="roll" data-d1="4" data-d2="4">4-4 Hard 8</button>
+          <button class="btn tiny" data-force="roll" data-d1="3" data-d2="4">3-4 Seven</button>
+          <button class="btn tiny" data-force="roll" data-d1="5" data-d2="6">5-6 Yo-11</button>
+          <button class="btn tiny" data-force="roll" data-d1="1" data-d2="2">1-2 Craps 3</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Disaster Alert Banner & Floating Toasts -->
+    <div id="disasterBanner" class="disaster-banner hidden">
+      <div id="disasterTitle" class="disaster-title">DISASTER!</div>
+      <div id="disasterSub" class="disaster-sub"></div>
+    </div>
+    <div id="toastStack" class="toast-stack"></div>
+
+    <!-- Bottom Betting Dock -->
+    <footer id="betDock" class="hud-bottom">
+      <div class="hover-info">
+        <span id="hoverLabel">Tap any zone on the table to bet</span>
+        <div class="bank-readout">
+          <span id="myWagerInfo" class="wager-pill hidden">On table $0</span>
+          <span id="myBankInfo" class="bank-pill">$1,000</span>
+        </div>
+      </div>
+      <div class="dock-row">
+        <div id="chipRack" class="chip-rack"></div>
+        <div class="dock-actions">
+          <button id="btnQuickBets" class="btn small" type="button">Bets ▾</button>
+          <button id="btnRemoveMode" class="btn small" type="button">Remove</button>
+          <button id="btnUndo" class="btn small" type="button">Undo</button>
+          <button id="btnClear" class="btn small" type="button">Clear</button>
+          <button id="btnRefill" class="btn small warn hidden" type="button">Refill</button>
+          <button id="btnSkip" class="btn small hidden" type="button">Skip</button>
+          <button id="btnRoll" class="btn roll-btn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg><span>ROLL</span></button>
+        </div>
+      </div>
+      <!-- Compact Quick-Bet Sheet for mobile/precise bets (including odds!) -->
+      <div id="quickBetSheet" class="quick-bets hidden"></div>
+    </footer>
+
+    <!-- Mario Party Mini-Game Full-Screen HUD Overlay -->
+    <div id="mgOverlay" class="mg-overlay hidden">
+      <!-- Morph Phase Banner -->
+      <div id="mgMorphBanner" class="mg-morph-banner hidden">
+        <div class="mg-morph-sub" id="mgMorphSub">TRIGGERED!</div>
+        <div class="mg-morph-title" id="mgMorphTitle">MINI-GAME</div>
+      </div>
+
+      <!-- Mario Party Intro / Tutorial / Ready-Up Card -->
+      <div id="mgIntroCard" class="mg-intro-card hidden">
+        <div class="mg-badge" id="mgIntroTrigger">SNAKE EYES (1-1)</div>
+        <h2 id="mgIntroTitle">DICE MITOSIS APOCALYPSE</h2>
+        <p id="mgIntroPremise" class="mg-premise"></p>
+        <div class="mg-controls-box">
+          <div><b>Desktop:</b> <span id="mgCtrlDesktop"></span></div>
+          <div><b>Mobile:</b> <span id="mgCtrlMobile"></span></div>
+        </div>
+        <div id="mgMyFighter" class="mg-fighter-card"></div>
+        <div id="mgReadyList" class="mg-ready-list"></div>
+        <div class="mg-intro-footer">
+          <span id="mgIntroTimer" class="mg-timer-txt">Auto-start in 15s</span>
+          <button id="btnMgReady" class="btn chaos-neon big" type="button">READY / LET'S GO!</button>
+        </div>
+      </div>
+
+      <!-- 3-2-1-GO Splash -->
+      <div id="mgCountdown" class="mg-countdown hidden">3</div>
+
+      <!-- Live In-Game HUD -->
+      <div id="mgPlayHud" class="mg-play-hud hidden">
+        <div class="mg-hud-top">
+          <div id="mgHudTimer" class="mg-hud-timer">20.0s</div>
+          <div id="mgHudSpecial" class="mg-hud-special hidden"></div>
+          <div id="mgHudScores" class="mg-hud-scores"></div>
+        </div>
+        <!-- Launch Power Meter -->
+        <div id="mgLaunchMeter" class="mg-launch-meter hidden">
+          <div class="meter-label">SPACE / FIRE TO LAUNCH!</div>
+          <div class="meter-bar"><div id="mgLaunchFill" class="meter-fill"></div></div>
+        </div>
+        <!-- Touch Virtual Controls (works on mobile AND mouse testing) -->
+        <div class="mg-touch-controls">
+          <div id="joyBase" class="joy-base">
+            <div id="joyKnob" class="joy-knob"></div>
+          </div>
+          <div class="touch-btns">
+            <button id="btnMgAction" class="touch-btn action" type="button">HIT</button>
+            <button id="btnMgDash" class="touch-btn dash" type="button">DASH</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Outro Podium Card -->
+      <div id="mgOutroCard" class="mg-outro-card hidden">
+        <div class="mg-badge">STRIKE! RESULTS</div>
+        <h2 id="mgOutroTitle">WINNER!</h2>
+        <div id="mgOutroList" class="mg-outro-list"></div>
+        <button id="btnMgSkipOutro" class="btn chaos-neon" type="button">BACK TO TABLE</button>
+      </div>
+    </div>
   </section>
 
-  <div id="toast" class="toast hidden"></div>
-  <div id="banner" class="banner hidden"><div class="b-total"></div><div class="b-event"></div><div class="b-net"></div></div>
-
-  <dialog id="dlgLeaderboard">
-    <h2>Leaderboard</h2>
-    <p class="muted small">Lifetime net winnings across every table. Refills don't count.</p>
-    <table class="lb"><thead><tr><th>#</th><th>Player</th><th>Net</th><th>Best roll</th><th>Rolls</th></tr></thead><tbody></tbody></table>
-    <form method="dialog"><button class="btn">Close</button></form>
-  </dialog>
-
-  <dialog id="dlgBets">
-    <h2>My bets</h2>
-    <ul id="myBets" class="mybets"></ul>
-    <form method="dialog"><button class="btn">Done</button></form>
-  </dialog>
+  <!-- Leaderboard Modal -->
+  <div id="lbModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+    <div class="card glow-card lb-card">
+      <div class="drawer-head">
+        <span id="lbTitle">Leaderboard</span>
+        <button id="btnCloseLb" class="btn-x" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="table-scroll">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player</th>
+              <th>Net</th>
+              <th class="std-col">Big Win</th>
+              <th class="std-col">Rolls</th>
+              <th class="chaos-col hidden">Chaos</th>
+              <th class="chaos-col hidden">Wins</th>
+              <th class="chaos-col hidden">Fried</th>
+            </tr>
+          </thead>
+          <tbody id="lbBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="/app.js"></script>
 </body>

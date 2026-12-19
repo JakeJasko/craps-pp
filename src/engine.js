@@ -52,6 +52,11 @@ export function newTable() {
     rollNo: 0,
     lastRollAt: 0,
     history: [], // last rolls: { d1, d2, total, shooter }
+    chaosLevel: 'unhinged', // 'mild' | 'unhinged' | 'overdose'
+    minigame: null,
+    lastDisaster: null,
+    disasterSeq: 0,
+    activeWeather: null,
   };
 }
 
@@ -68,6 +73,11 @@ export function addPlayer(t, { id, name }, now = Date.now()) {
       bets: {},
       connected: true,
       joinedAt: now,
+      chaosPoints: 0,
+      minigameWins: 0,
+      chipsFried: 0,
+      bailouts: 0,
+      disastersSurvived: 0,
     };
     t.order.push(id);
   }
@@ -180,6 +190,7 @@ export function refill(t, playerId) {
   if (!p) throw new BetError('Not seated');
   if (p.bankroll >= REFILL_BELOW) throw new BetError(`Refill is only for stacks under ${REFILL_BELOW}`);
   p.bankroll = START_BANKROLL;
+  p.bailouts = (p.bailouts || 0) + 1;
 }
 
 // Resolves one roll against every player's bets. Mutates t.
@@ -321,6 +332,8 @@ export function resolveRoll(t, d1, d2, now = Date.now()) {
 
   // Table state transitions
   let event;
+  let pointMade = false;
+  let sevenOut = false;
   if (!point) {
     if (POINTS.includes(total)) {
       t.phase = 'point';
@@ -332,10 +345,12 @@ export function resolveRoll(t, d1, d2, now = Date.now()) {
     event = `${total}, winner! Point made`;
     t.phase = 'comeout';
     t.point = null;
+    pointMade = true;
   } else if (total === 7) {
     event = 'Seven out';
     t.phase = 'comeout';
     t.point = null;
+    sevenOut = true;
     advanceShooter(t, now);
   } else event = `Point is still ${t.point}`;
 
@@ -343,7 +358,7 @@ export function resolveRoll(t, d1, d2, now = Date.now()) {
   t.lastRollAt = now;
   t.history.unshift({ d1, d2, total, shooter });
   t.history.length = Math.min(t.history.length, 30);
-  return { d1, d2, total, results, event, shooter };
+  return { d1, d2, total, results, event, shooter, pointMade, sevenOut };
 }
 
 export { BetError };
