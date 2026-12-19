@@ -7,18 +7,31 @@ import {
   createGibBurst,
   createSkeletonAsh,
 } from './models.js';
+import {
+  LAUNCH_START,
+  LAUNCH_HOOPS,
+  LAUNCH_PIN_COORDS,
+  LAUNCH_PIN_CENTER_Y,
+  LAUNCH_PIN_HIT_RADIUS,
+  LAUNCH_HOOP_HIT_RADIUS,
+  LAUNCH_SHREDDER_HIT_RADIUS,
+  computeLaunchVelocity,
+  stepLaunchMotion,
+} from './launchPhysics.js';
 
 // Manages all 5 seamlessly-morphed 3D mini-games inside CrapsScene3D.
 export class MinigameDirector {
-  constructor(scene3d, audio, { getMyId, getInput, sendSync, onFinish, onHudUpdate, onMorphErupt }) {
+  constructor(scene3d, audio, { getMyId, getInput, getDrinkMod, sendSync, onFinish, onHudUpdate, onMorphErupt }) {
     this.s = scene3d;
     this.audio = audio;
     this.getMyId = getMyId;
     this.getInput = getInput;
+    this.getDrinkMod = getDrinkMod || null;
     this.sendSync = sendSync;
     this.onFinish = onFinish;
     this.onHudUpdate = onHudUpdate;
     this.onMorphErupt = onMorphErupt;
+    this.hiccupTimer = 3.8;
 
     this.group = new THREE.Group();
     this.s.scene.add(this.group);
@@ -92,6 +105,7 @@ export class MinigameDirector {
     this.s.setAcidMode(false);
     this.s.setDiceVisible(true);
     this.s.setChipsVisible(true);
+    this.s.setAvatarsVisible?.(true);
     this.s.setInteractive(true);
     this.s.tableGroup.rotation.set(0, 0, 0);
     this.s.tableGroup.position.set(0, 0, 0);
@@ -135,6 +149,7 @@ export class MinigameDirector {
     this.s.setAcidMode(true);
     this.s.setChipsVisible(false);
     this.s.setDiceVisible(false);
+    this.s.setAvatarsVisible?.(false);
     const moodMap = {
       mitosis: { ambient: 0x50183a, fog: 0x1b0518, accent: 0xff2f7a },
       brawl: { ambient: 0x4d2208, fog: 0x1f0c02, accent: 0xff7b00 },
@@ -355,12 +370,7 @@ export class MinigameDirector {
       this.arenaGroup.add(ramp);
 
       // Multiplier hoops floating down-course
-      const mults = [
-        { z: -4, y: 3.4, x: 0, m: 2, color: 0x00f5a0 },
-        { z: -9.5, y: 4.5, x: -1.6, m: 3, color: 0xffea00 },
-        { z: -15, y: 3.8, x: 1.4, m: 5, color: 0xff2f7a },
-      ];
-      for (const h of mults) {
+      for (const h of LAUNCH_HOOPS) {
         const torus = new THREE.Mesh(
           new THREE.TorusGeometry(1.45, 0.14, 10, 28),
           new THREE.MeshBasicMaterial({ color: h.color }),
@@ -370,14 +380,7 @@ export class MinigameDirector {
         this.hoops.push({ mesh: torus, ...h, hit: false });
       }
       // Screaming pin pyramid target
-      for (let row = 0; row < 4; row++) {
-        for (let col = 0; col <= row; col++) {
-          const pin = createScreamingPin();
-          pin.position.set((col - row / 2) * 0.9, 0, -18 - row * 0.85);
-          this.arenaGroup.add(pin);
-          this.pins.push({ mesh: pin, alive: true, decor: false });
-        }
-      }
+      this.spawnLaunchPins();
       // Spinning red TAX SHREDDER hazard
       const shred = new THREE.Mesh(
         new THREE.TorusGeometry(1.1, 0.22, 8, 8),
@@ -395,6 +398,9 @@ export class MinigameDirector {
         mult: 1,
         vel: new THREE.Vector3(),
         shredder: shred,
+        grounded: false,
+        skidTime: 0,
+        shredderHit: false,
         wait: 0,
         totalScore: 0,
         spaceWasDown: false,
@@ -423,6 +429,15 @@ export class MinigameDirector {
         this.arenaGroup.add(b);
         this.bumpers.push({ x: bx, z: bz, r: 0.78, mesh: b });
       }
+    }
+  }
+
+  spawnLaunchPins() {
+    for (const c of LAUNCH_PIN_COORDS) {
+      const pin = createScreamingPin();
+      pin.position.set(c.x, 0, c.z);
+      this.arenaGroup.add(pin);
+      this.pins.push({ mesh: pin, alive: true, decor: false });
     }
   }
 
@@ -706,6 +721,7 @@ export class MinigameDirector {
             }
           : null,
         potatoTimer: this.mg.type === 'hotpotato' ? this.potatoTimer : null,
+        drunkMod: this.getDrinkMod ? this.getDrinkMod() : null,
       });
     }
 
@@ -723,6 +739,48 @@ export class MinigameDirector {
 
     let mx = input.x || 0;
     let mz = input.z || 0;
+    const isMe = f.id === this.getMyId();
+    const dm = isMe && this.getDrinkMod ? this.getDrinkMod() : null;
+    if (dm) {
+      if (dm.minigameSpeedMult && dm.minigameSpeedMult > 1) {
+        speed *= dm.minigameSpeedMult;
+      }
+      if (dm.buzz >= 2 && !dm.drunkMaster) {
+        const swayAngle = Math.sin(performance.now() * 0.0022) * (dm.wobble || 0.4) * 0.34;
+        const cs = Math.cos(swayAngle);
+        const sn = Math.sin(swayAngle);
+        const rx = mx * cs - mz * sn;
+        const rz = mx * sn + mz * cs;
+        mx = rx;
+        mz = rz;
+        // Slight drunken drift
+        f.vel.x += Math.sin(performance.now() * 0.0017) * (dm.wobble || 0.4) * 1.4 * dt;
+        f.vel.z += Math.cos(performance.now() * 0.0014) * (dm.wobble || 0.4) * 1.2 * dt;
+      }
+      if (dm.buzz >= 2) {
+        f.score += dt * (dm.drunkMaster ? 12 : 4 + dm.buzz);
+        this.hiccupTimer -= dt;
+        if (this.hiccupTimer <= 0) {
+          this.hiccupTimer = 3.6 + Math.random() * 2.0;
+          const hx = Math.sin(f.facing);
+          const hz = Math.cos(f.facing);
+          f.vel.x += hx * 7.5;
+          f.vel.z += hz * 7.5;
+          this.audio.hiccup?.();
+          this.spawnBurst(f.pos, '#39ff14', 8);
+          for (const other of this.fighters) {
+            if (other === f || other.eliminated) continue;
+            if (other.pos.distanceTo(f.pos) < 1.9) {
+              const dir = other.pos.clone().sub(f.pos).setY(0).normalize();
+              other.vel.add(dir.multiplyScalar(9.5));
+              f.score += 12;
+            }
+          }
+        }
+      } else if (dm.drunkMaster) {
+        f.score += dt * 10;
+      }
+    }
     const mag = Math.hypot(mx, mz);
     if (mag > 1) {
       mx /= mag;
@@ -1140,7 +1198,7 @@ export class MinigameDirector {
         ls.meter = 0;
         ls.meterDir = 1;
       }
-      me.pos.set(0, 0.75, 2.8);
+      me.pos.set(LAUNCH_START.x, LAUNCH_START.y, LAUNCH_START.z);
       me.mesh.position.copy(me.pos);
       me.mesh.rotation.y = Math.PI;
       this.s.cameraOverride = {
@@ -1148,25 +1206,32 @@ export class MinigameDirector {
         look: new THREE.Vector3(0, 2.0, -6),
       };
       if (actionEdge) {
-        ls.power = 0.4 + ls.meter * 0.6;
+        ls.power = ls.meter;
         ls.mult = 1;
-        ls.vel.set(0, 7.5 + ls.power * 7.5, -(13 + ls.power * 11));
+        ls.grounded = false;
+        ls.skidTime = 0;
+        ls.shredderHit = false;
+        const lv = computeLaunchVelocity(ls.meter);
+        ls.vel.set(lv.x, lv.y, lv.z);
         ls.subphase = 'flying';
         this.audio.goHorn();
         this.spawnBurst(me.pos, '#00f5a0', 12);
       }
     } else if (ls.subphase === 'flying') {
-      // Mid-air steering!
-      ls.vel.x += (input.x || 0) * 16 * dt;
-      ls.vel.y -= 9.8 * dt;
-      me.pos.addScaledVector(ls.vel, dt);
-      me.pos.x = Math.max(-4.5, Math.min(4.5, me.pos.x));
+      // Mid-air steering, W/S pitch, and ground bowling skid
+      const { justLanded, finished } = stepLaunchMotion(me.pos, ls.vel, ls, input, dt);
       me.mesh.position.copy(me.pos);
-      me.mesh.rotation.x -= dt * 8;
+      me.mesh.rotation.x -= dt * (ls.grounded ? 12 : 8);
+      if (justLanded) {
+        this.spawnBurst(me.pos, '#00f5a0', 8);
+      }
 
       // Check multiplier hoops
       for (const h of this.hoops) {
-        if (!h.hit && me.pos.distanceTo(new THREE.Vector3(h.x, h.y, h.z)) < 1.85) {
+        if (
+          !h.hit &&
+          Math.hypot(me.pos.x - h.x, me.pos.y - h.y, me.pos.z - h.z) < LAUNCH_HOOP_HIT_RADIUS
+        ) {
           h.hit = true;
           ls.mult *= h.m;
           me.score += 35 * h.m;
@@ -1174,21 +1239,33 @@ export class MinigameDirector {
           this.spawnBurst(h.mesh.position, '#00f5a0', 14);
         }
       }
-      // Check screaming pins
+      // Check screaming pins (measured from pin center height)
       for (const p of this.pins) {
-        if (p.alive && me.pos.distanceTo(p.mesh.position) < 1.35) {
+        if (!p.alive) continue;
+        const pp = p.mesh.position;
+        const dist = Math.hypot(
+          me.pos.x - pp.x,
+          me.pos.y - (pp.y + LAUNCH_PIN_CENTER_Y),
+          me.pos.z - pp.z,
+        );
+        if (dist < LAUNCH_PIN_HIT_RADIUS) {
           p.alive = false;
           me.score += 22 * ls.mult;
           this.audio.bowlingStrike();
-          this.spawnBurst(p.mesh.position, '#ffffff', 10);
-          this.group.remove(p.mesh);
+          this.spawnBurst(pp, '#ffffff', 10);
+          p.mesh.parent?.remove(p.mesh);
         }
       }
-      // Check TAX SHREDDER
-      if (me.pos.distanceTo(ls.shredder.position) < 1.4) {
-        me.score = Math.max(0, me.score - 25);
-        this.audio.splat();
-        this.s.addScreenShake(0.35);
+      // Check TAX SHREDDER (at most once per shot)
+      if (!ls.shredderHit) {
+        const sp = ls.shredder.position;
+        if (Math.hypot(me.pos.x - sp.x, me.pos.y - sp.y, me.pos.z - sp.z) < LAUNCH_SHREDDER_HIT_RADIUS) {
+          ls.shredderHit = true;
+          me.score = Math.max(0, me.score - 25);
+          this.audio.splat();
+          this.s.addScreenShake(0.35);
+          this.spawnBurst(sp, '#ff1744', 12);
+        }
       }
 
       this.s.cameraOverride = {
@@ -1196,9 +1273,9 @@ export class MinigameDirector {
         look: new THREE.Vector3(me.pos.x, me.pos.y, me.pos.z - 5),
       };
 
-      if (me.pos.y <= 0.1 || me.pos.z < -25) {
+      if (finished) {
         ls.subphase = 'reset';
-        ls.wait = 0.7;
+        ls.wait = 0.65;
         me.score += Math.max(10, Math.round(Math.abs(me.pos.z) * 3 * ls.mult));
         this.audio.explosion();
         this.spawnBurst(me.pos, me.color, 16);
@@ -1215,8 +1292,17 @@ export class MinigameDirector {
           this.finishGame();
         } else {
           ls.subphase = 'aim';
+          ls.mult = 1;
+          ls.grounded = false;
+          ls.skidTime = 0;
+          ls.shredderHit = false;
+          ls.vel.set(0, 0, 0);
           me.mesh.rotation.set(0, Math.PI, 0);
           for (const h of this.hoops) h.hit = false;
+          if (this.pins.length > 0 && this.pins.every((p) => !p.alive)) {
+            this.pins = [];
+            this.spawnLaunchPins();
+          }
         }
       }
     }

@@ -11,8 +11,11 @@ import {
   createDieMesh,
   createChipStackMesh,
   createLabelSprite,
+  createDrinkGlassMesh,
+  createWaitressMesh,
 } from './models.js';
 import { DisasterDirector } from './disasters3d.js';
+import { AvatarDirector } from './avatars3d.js';
 
 const CAMERA_PRESETS = {
   table: { pos: new THREE.Vector3(0, 8.6, 7.6), look: new THREE.Vector3(0, -0.35, 0.3) },
@@ -21,11 +24,13 @@ const CAMERA_PRESETS = {
 };
 
 export class CrapsScene3D {
-  constructor(container, { onZoneClick, onZoneHover, onDiceLand } = {}) {
+  constructor(container, { onZoneClick, onZoneHover, onDiceLand, onWaitressClick, audio } = {}) {
     this.container = container;
     this.onZoneClick = onZoneClick;
     this.onZoneHover = onZoneHover;
     this.onDiceLand = onDiceLand;
+    this.onWaitressClick = onWaitressClick;
+    this.audio = audio || null;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x14171d);
@@ -36,6 +41,7 @@ export class CrapsScene3D {
     const h = Math.max(1, container.clientHeight || window.innerHeight);
     this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 140);
     this.camera.position.copy(CAMERA_PRESETS.table.pos);
+    this.camBasePos = CAMERA_PRESETS.table.pos.clone();
     this.camLook = CAMERA_PRESETS.table.look.clone();
     this.cameraPreset = 'table';
     this.cameraOverride = null; // { pos, look } when mini-game owns camera
@@ -65,7 +71,15 @@ export class CrapsScene3D {
     this.buildRoomAndTable();
     this.buildDiceAndPuck();
     this.disasters = new DisasterDirector(this);
+    this.avatars = new AvatarDirector(this, this.audio);
     this.minigameUpdate = null;
+
+    this.drunkState = { buzz: 0, wobble: 0, hallucinate: false, blackoutBuff: null };
+    this.waitressGroup = new THREE.Group();
+    this.scene.add(this.waitressGroup);
+    this.waitressMesh = null;
+    this.waitressName = null;
+    this.waitressState = { active: false, x: -12, targetX: 0, strollTimer: 0, strollDir: 1 };
 
     this.bindEvents();
     this.loop = this.loop.bind(this);
@@ -254,6 +268,9 @@ export class CrapsScene3D {
 
     this.chipGroup = new THREE.Group();
     this.tableGroup.add(this.chipGroup);
+
+    this.railGlassGroup = new THREE.Group();
+    this.tableGroup.add(this.railGlassGroup);
   }
 
   buildDiceAndPuck() {
@@ -348,6 +365,17 @@ export class CrapsScene3D {
     dom.addEventListener('pointerdown', (e) => {
       if (!this.interactive || this.cameraOverride) return;
       if (e.button !== undefined && e.button !== 0) return;
+      if (this.waitressMesh && this.waitressMesh.visible && this.onWaitressClick) {
+        const rect = dom.getBoundingClientRect();
+        this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const wHits = this.raycaster.intersectObject(this.waitressMesh.userData.hitMesh, false);
+        if (wHits.length > 0) {
+          this.onWaitressClick();
+          return;
+        }
+      }
       const key = pick(e.clientX, e.clientY);
       if (key && this.onZoneClick) this.onZoneClick(key);
     });
@@ -368,6 +396,15 @@ export class CrapsScene3D {
     this.diceGroup.visible = visible;
   }
 
+  attachAudio(audio) {
+    this.audio = audio;
+    this.avatars?.attachAudio(audio);
+  }
+
+  setAvatarsVisible(visible) {
+    this.avatars?.setVisible(visible);
+  }
+
   setChipsVisible(visible) {
     this.chipGroup.visible = visible;
   }
@@ -375,6 +412,73 @@ export class CrapsScene3D {
   setInteractive(on) {
     this.interactive = on;
     if (!on) this.hoverMesh.visible = false;
+  }
+
+  setDrunkState(state) {
+    if (!state) {
+      this.drunkState = { buzz: 0, wobble: 0, hallucinate: false, blackoutBuff: null };
+      return;
+    }
+    this.drunkState = {
+      buzz: Math.max(0, Number(state.buzz) || 0),
+      wobble: Math.max(0, Number(state.wobble) || 0),
+      hallucinate: Boolean(state.hallucinate),
+      blackoutBuff: state.blackoutBuff || null,
+    };
+  }
+
+  syncWaitress(waitress) {
+    const active = Boolean(waitress && waitress.active);
+    if (active) {
+      if (!this.waitressMesh) {
+        this.waitressMesh = createWaitressMesh(waitress.name || 'Brenda');
+        this.waitressName = waitress.name || 'Brenda';
+        this.waitressMesh.position.set(-12, -1.65, -4.45);
+        this.waitressGroup.add(this.waitressMesh);
+      } else if (waitress.name && waitress.name !== this.waitressName) {
+        this.waitressName = waitress.name;
+        this.waitressMesh.userData.setName(waitress.name);
+      }
+      this.waitressMesh.visible = true;
+      if (!this.waitressState.active) {
+        this.waitressState.x = -12;
+        this.waitressState.targetX = 0;
+        this.waitressState.strollTimer = 0;
+        this.waitressState.strollDir = 1;
+      }
+      this.waitressState.active = true;
+    } else {
+      this.waitressState.active = false;
+      this.waitressState.targetX = 12.5;
+    }
+  }
+
+  syncRailGlasses(table) {
+    if (!this.railGlassGroup) return;
+    while (this.railGlassGroup.children.length) {
+      this.railGlassGroup.remove(this.railGlassGroup.children[0]);
+    }
+    const seated = (table.order || []).map((id) => table.players?.[id]).filter(Boolean);
+    const slotCount = Math.max(1, seated.length);
+    seated.forEach((p, idx) => {
+      const glasses = Array.isArray(p.glasses) ? p.glasses : [];
+      if (!glasses.length) return;
+      const baseX = slotCount === 1 ? -4.8 : -5.6 + (idx / Math.max(1, slotCount - 1)) * 11.2;
+      const baseZ = -(FELT_D / 2 + 0.34);
+      const buzz = Math.max(0, Number(p.buzz) || 0);
+      glasses.slice(-6).forEach((gl, gi) => {
+        const mesh = createDrinkGlassMesh(gl.glass, gl.color);
+        mesh.scale.setScalar(0.95);
+        const gx = baseX + (gi % 3) * 0.36;
+        const gz = baseZ + (gi >= 3 ? -0.18 : 0.14);
+        mesh.position.set(gx, 0.72, gz);
+        if (buzz >= 2) {
+          const tilt = Math.min(0.45, (buzz - 1) * 0.12) * (gi % 2 === 0 ? 1 : -1);
+          mesh.rotation.z = tilt;
+        }
+        this.railGlassGroup.add(mesh);
+      });
+    });
   }
 
   addScreenShake(amount) {
@@ -493,25 +597,40 @@ export class CrapsScene3D {
         this.chipMeshes.set(`${item.player.id}:${item.key}`, stack);
       });
     }
+
+    this.syncRailGlasses(table);
   }
 
-  playDiceRoll(d1, d2, onSettled) {
+  playDiceRoll(d1, d2, onSettled, launchPos = null, opts = {}) {
     this.die1.userData.setCursed(false);
     this.die2.userData.setCursed(false);
     this.diceGroup.visible = true;
-    const landX1 = -1.6 + Math.random() * 1.1;
-    const landZ1 = -0.3 + Math.random() * 0.9;
-    const landX2 = landX1 + 0.85 + Math.random() * 0.45;
-    const landZ2 = landZ1 + (Math.random() - 0.5) * 0.6;
+    const shooterBuzz = Math.max(0, Number(opts?.shooterBuzz) || 0);
+    const wild = shooterBuzz >= 2 ? Math.min(1.6, 0.55 + (shooterBuzz - 2) * 0.4) : 0;
+    const landX1 = -1.6 + Math.random() * 1.1 + (wild ? (Math.random() - 0.5) * wild * 1.4 : 0);
+    const landZ1 = -0.3 + Math.random() * 0.9 + (wild ? (Math.random() - 0.5) * wild * 1.1 : 0);
+    const landX2 = landX1 + 0.85 + Math.random() * (0.45 + wild * 0.65);
+    const landZ2 = landZ1 + (Math.random() - 0.5) * (0.6 + wild * 0.9);
+    const clampedX1 = Math.max(-5.8, Math.min(3.5, landX1));
+    const clampedX2 = Math.max(-5.4, Math.min(4.0, landX2));
+    const clampedZ1 = Math.max(-2.6, Math.min(2.6, landZ1));
+    const clampedZ2 = Math.max(-2.6, Math.min(2.6, landZ2));
+    const start1 = launchPos
+      ? new THREE.Vector3(launchPos.x - 0.14, launchPos.y + wild * 0.5, launchPos.z)
+      : new THREE.Vector3(0.2, 2.25 + wild * 0.7, 4.1);
+    const start2 = launchPos
+      ? new THREE.Vector3(launchPos.x + 0.18, launchPos.y + 0.12 + wild * 0.65, launchPos.z + 0.1)
+      : new THREE.Vector3(0.75, 2.38 + wild * 0.85, 4.25);
     this.diceAnim = {
       d1,
       d2,
       elapsed: 0,
-      duration: 1.05,
-      start1: new THREE.Vector3(-6.2, 2.2, 1.5),
-      start2: new THREE.Vector3(-5.8, 2.4, 2.1),
-      end1: new THREE.Vector3(landX1, 0.28, landZ1),
-      end2: new THREE.Vector3(landX2, 0.28, landZ2),
+      duration: wild ? 1.25 : 1.05,
+      wild,
+      start1,
+      start2,
+      end1: new THREE.Vector3(clampedX1, 0.28, clampedZ1),
+      end2: new THREE.Vector3(clampedX2, 0.28, clampedZ2),
       settled: false,
       onSettled,
     };
@@ -541,12 +660,17 @@ export class CrapsScene3D {
       a.elapsed += dt;
       const p = Math.min(1, a.elapsed / a.duration);
       const ease = 1 - Math.pow(1 - p, 3);
-      const bounce = Math.abs(Math.sin(p * Math.PI * 3)) * (1 - p) * 2.1;
+      const wildBoost = a.wild ? 1 + a.wild * 0.42 : 1;
+      const bounce = Math.abs(Math.sin(p * Math.PI * (a.wild ? 4 : 3))) * (1 - p) * 2.1 * wildBoost;
 
       this.die1.position.lerpVectors(a.start1, a.end1, ease);
       this.die1.position.y = 0.28 + bounce;
       this.die2.position.lerpVectors(a.start2, a.end2, ease);
-      this.die2.position.y = 0.28 + Math.abs(Math.sin((p + 0.08) * Math.PI * 3)) * (1 - p) * 2.2;
+      if (a.wild) {
+        this.die1.position.z += Math.sin(p * Math.PI * 2) * (1 - p) * a.wild * 0.95;
+        this.die2.position.z += Math.cos(p * Math.PI * 2.5) * (1 - p) * a.wild * 1.1;
+      }
+      this.die2.position.y = 0.28 + Math.abs(Math.sin((p + 0.08) * Math.PI * (a.wild ? 4 : 3))) * (1 - p) * 2.2 * wildBoost;
 
       if (p < 0.92) {
         this.die1.userData.body.rotation.x += dt * 15;
@@ -567,8 +691,40 @@ export class CrapsScene3D {
       }
     }
 
-    // Disasters & Mini-Games
+    // Waitress walk-in / stroll / walk-out animation
+    if (this.waitressMesh) {
+      const ws = this.waitressState;
+      if (ws.active) {
+        ws.strollTimer += dt;
+        if (Math.abs(ws.x - ws.targetX) < 0.25) {
+          ws.targetX = ws.strollDir * 3.4;
+          ws.strollDir *= -1;
+        }
+        ws.x += Math.sign(ws.targetX - ws.x) * Math.min(Math.abs(ws.targetX - ws.x), dt * (Math.abs(ws.x) > 5.5 ? 6.2 : 1.55));
+        this.waitressMesh.position.x = ws.x;
+        this.waitressMesh.position.z = -4.45 + Math.sin(t * 1.1) * 0.12;
+        this.waitressMesh.rotation.y = Math.sin(t * 0.8) * 0.22;
+        this.waitressMesh.userData.animate(dt, t, true);
+      } else if (this.waitressMesh.visible) {
+        ws.x += dt * 6.8;
+        this.waitressMesh.position.x = ws.x;
+        this.waitressMesh.rotation.y = Math.PI * 0.45;
+        this.waitressMesh.userData.animate(dt, t, true);
+        if (ws.x > 12.2) this.waitressMesh.visible = false;
+      }
+    }
+
+    // Psychedelic Absinthe mood light when not in a mini-game
+    if (!this.cameraOverride && this.drunkState.hallucinate) {
+      this.moodLight.color.setHSL((t * 0.22) % 1, 0.95, 0.56);
+      this.moodLight.intensity = 2.0;
+    } else if (!this.cameraOverride && !this.acidMode && this.moodLight.intensity > 0) {
+      this.moodLight.intensity = Math.max(0, this.moodLight.intensity - dt * 2.5);
+    }
+
+    // Disasters, Avatars & Mini-Games
     this.disasters.update(dt);
+    this.avatars?.update(dt, t);
     if (this.minigameUpdate) this.minigameUpdate(dt, t);
 
     // Camera lerp (either mini-game override or horizontal-FOV-aware table framing)
@@ -579,7 +735,7 @@ export class CrapsScene3D {
       targetLook = this.cameraOverride.look;
     } else {
       const preset = CAMERA_PRESETS[this.cameraPreset] || CAMERA_PRESETS.table;
-      const vFov = THREE.MathUtils.degToRad(this.camera.fov);
+      const vFov = THREE.MathUtils.degToRad(44);
       const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(0.45, this.camera.aspect));
       const baseOffset = preset.pos.clone().sub(preset.look);
       const needDist = 15.6 / 2 / Math.tan(hFov / 2);
@@ -588,14 +744,40 @@ export class CrapsScene3D {
       targetPos = preset.look.clone().addScaledVector(baseOffset, scale);
       targetLook = preset.look;
     }
-    this.camera.position.lerp(targetPos, Math.min(1, dt * (this.cameraOverride ? 5.5 : 3.2)));
+    this.camBasePos.lerp(targetPos, Math.min(1, dt * (this.cameraOverride ? 5.5 : 3.2)));
     this.camLook.lerp(targetLook, Math.min(1, dt * 5.5));
+    this.camera.position.copy(this.camBasePos);
 
     if (this.shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
       this.shake *= Math.pow(0.06, dt);
     }
+
+    // Progressive drunk camera sway & Dutch-angle tilt (non-accumulating; softened for reduced-motion)
+    const wobble = this.drunkState?.wobble || 0;
+    if (wobble > 0.01) {
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const amt = reduced ? wobble * 0.2 : wobble;
+      this.camera.position.x += Math.sin(t * 0.9) * amt * 0.42;
+      this.camera.position.y += Math.cos(t * 0.7) * amt * 0.16;
+      const tilt = Math.sin(t * 0.75) * amt * 0.048;
+      this.camera.up.set(Math.sin(tilt), Math.cos(tilt), 0);
+      const targetFov = 44 + Math.sin(t * 1.05) * amt * 1.1;
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov = targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+    } else if (this.camera.up.x !== 0 || this.camera.fov !== 44) {
+      this.camera.up.set(0, 1, 0);
+      if (Math.abs(this.camera.fov - 44) > 0.05) {
+        this.camera.fov = 44;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
     this.camera.lookAt(this.camLook);
 
     this.renderer.render(this.scene, this.camera);
@@ -604,6 +786,7 @@ export class CrapsScene3D {
   dispose() {
     this.running = false;
     window.removeEventListener('resize', this.onResize);
+    this.avatars?.dispose();
     this.renderer.dispose();
   }
 }

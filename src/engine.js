@@ -11,9 +11,15 @@
 //   hard4, hard6, hard8, hard10         hardways (off on the come-out roll, stay up after a win)
 //   any7, anyCraps, prop2, prop3, prop11, prop12, horn, ce   one-roll center bets
 
+import * as D from './drinks.js';
+
 export const POINTS = [4, 5, 6, 8, 9, 10];
 export const START_BANKROLL = 1000;
 export const REFILL_BELOW = 100;
+export const DEFAULT_WIN_TARGET = 10000;
+export const MIN_WIN_TARGET = 2000;
+export const MAX_WIN_TARGET = 10000000;
+export const WIN_TARGET_PRESETS = [5000, 10000, 25000, 100000, null];
 
 // Max odds multiple (3-4-5x) for take odds; lay odds are capped at 6x the flat bet.
 const ODDS_MULT = { 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3 };
@@ -41,7 +47,19 @@ export const CENTER = {
 
 const pay = (amount, [win, per]) => Math.floor((amount * win) / per);
 
-export function newTable() {
+export function normalizeWinTarget(raw) {
+  if (raw === undefined) return DEFAULT_WIN_TARGET;
+  if (raw === null || raw === 0 || raw === '' || raw === 'endless' || raw === 'none') return null;
+  const val = Math.floor(Number(raw));
+  if (!Number.isFinite(val) || val < MIN_WIN_TARGET || val > MAX_WIN_TARGET) {
+    throw new BetError(
+      `Win target must be between $${MIN_WIN_TARGET.toLocaleString()} and $${MAX_WIN_TARGET.toLocaleString()}, or Endless`,
+    );
+  }
+  return val;
+}
+
+export function newTable(opts = {}) {
   return {
     phase: 'comeout', // 'comeout' | 'point'
     point: null,
@@ -57,6 +75,14 @@ export function newTable() {
     lastDisaster: null,
     disasterSeq: 0,
     activeWeather: null,
+    waitress: null,
+    waitressSeq: 0,
+    rollsSinceWaitress: 0,
+    nextWaitressRollTarget: 4,
+    winTarget: normalizeWinTarget(opts.winTarget),
+    winner: null,
+    gameNumber: 1,
+    botsEnabled: opts.botsEnabled !== undefined ? Boolean(opts.botsEnabled) : true,
   };
 }
 
@@ -79,11 +105,15 @@ export function addPlayer(t, { id, name }, now = Date.now()) {
       bailouts: 0,
       disastersSurvived: 0,
     };
+    D.ensurePlayerDrinkState(t.players[id]);
     t.order.push(id);
   }
+  D.ensurePlayerDrinkState(t.players[id]);
   t.players[id].name = name;
   t.players[id].connected = true;
-  if (!t.shooter || !t.players[t.shooter]?.connected) setShooter(t, id, now);
+  if (!t.shooter || !t.players[t.shooter]?.connected || (!t.players[id]?.isBot && t.players[t.shooter]?.isBot)) {
+    setShooter(t, id, now);
+  }
   return t.players[id];
 }
 
@@ -99,11 +129,15 @@ function setShooter(t, id, now) {
   t.shooterSince = now;
 }
 
-// Passes the dice to the next connected player in seat order.
+// Passes the dice to the next connected player in seat order (preferring humans over bots).
 export function advanceShooter(t, now = Date.now()) {
   const n = t.order.length;
   if (!n) return (t.shooter = null);
   const start = Math.max(0, t.order.indexOf(t.shooter));
+  for (let i = 1; i <= n; i++) {
+    const id = t.order[(start + i) % n];
+    if (t.players[id]?.connected && !t.players[id]?.isBot) return setShooter(t, id, now);
+  }
   for (let i = 1; i <= n; i++) {
     const id = t.order[(start + i) % n];
     if (t.players[id]?.connected) return setShooter(t, id, now);
@@ -113,10 +147,89 @@ export function advanceShooter(t, now = Date.now()) {
 
 export const onTable = (p) => Object.values(p.bets).reduce((a, b) => a + b, 0);
 
+export const playerNetWorth = (p) => (Number(p?.bankroll) || 0) + (p ? onTable(p) : 0);
+
+export function checkWinner(t, now = Date.now()) {
+  if (!t || t.winner || !t.winTarget) return null;
+  const standings = Object.values(t.players)
+    .filter((p) => !p.isBot)
+    .map((p) => ({
+    id: p.id,
+    name: p.name,
+    color: p.color,
+    bankroll: Number(p.bankroll) || 0,
+    onTable: onTable(p),
+    netWorth: playerNetWorth(p),
+    bailouts: Number(p.bailouts) || 0,
+    connected: Boolean(p.connected),
+  }));
+  standings.sort((a, b) => {
+    if (b.netWorth !== a.netWorth) return b.netWorth - a.netWorth;
+    if (a.bailouts !== b.bailouts) return a.bailouts - b.bailouts;
+    if (b.bankroll !== a.bankroll) return b.bankroll - a.bankroll;
+    return a.name.localeCompare(b.name);
+  });
+  if (!standings.length || standings[0].netWorth < t.winTarget) return null;
+  const top = standings[0];
+  t.winner = {
+    id: top.id,
+    name: top.name,
+    color: top.color,
+    netWorth: top.netWorth,
+    bankroll: top.bankroll,
+    onTable: top.onTable,
+    target: t.winTarget,
+    bailouts: top.bailouts,
+    rolls: t.rollNo,
+    wonAt: now,
+    standings: standings.map((s, idx) => ({ ...s, rank: idx + 1 })),
+  };
+  return t.winner;
+}
+
+export function resetTableForNewGame(t, opts = {}, now = Date.now()) {
+  if (opts.winTarget !== undefined) t.winTarget = normalizeWinTarget(opts.winTarget);
+  t.phase = 'comeout';
+  t.point = null;
+  t.rollNo = 0;
+  t.lastRollAt = 0;
+  t.history = [];
+  t.winner = null;
+  t.minigame = null;
+  t.activeWeather = null;
+  t.lastDisaster = null;
+  t.waitress = null;
+  t.rollsSinceWaitress = 0;
+  t.nextWaitressRollTarget = 4;
+  t.gameNumber = (t.gameNumber || 1) + 1;
+  for (const p of Object.values(t.players)) {
+    p.bankroll = p.isBot && p.startBankroll ? p.startBankroll : START_BANKROLL;
+    p.bets = {};
+    p.bailouts = 0;
+    p.buzz = 0;
+    p.activeDrink = null;
+    p.blackoutBuff = null;
+    p.stiffStreak = 0;
+    p.waterShield = false;
+    p.glasses = [];
+    p.rollsSinceDrink = 0;
+  }
+  if (!t.shooter || !t.players[t.shooter]?.connected || t.players[t.shooter]?.isBot) advanceShooter(t, now);
+  else t.shooterSince = now;
+  return t;
+}
+
+export function continueEndless(t) {
+  t.winner = null;
+  t.winTarget = null;
+  return t;
+}
+
 class BetError extends Error {}
 
 // Validates and places a bet, deducting from bankroll. Adding to an existing bet is allowed.
 export function placeBet(t, playerId, key, amount) {
+  if (t.winner) throw new BetError('Table won! Start a new game or continue endless.');
   const p = t.players[playerId];
   if (!p) throw new BetError('Not seated');
   amount = Math.floor(Number(amount));
@@ -166,6 +279,7 @@ export function canRemove(t, key) {
 }
 
 export function removeBet(t, playerId, key) {
+  if (t.winner) throw new BetError('Table won! Start a new game or continue endless.');
   const p = t.players[playerId];
   if (!p || !p.bets[key]) throw new BetError('No bet there');
   if (!canRemove(t, key)) throw new BetError("That bet can't come down");
@@ -181,11 +295,12 @@ export function removeBet(t, playerId, key) {
 
 export function clearBets(t, playerId) {
   const p = t.players[playerId];
-  if (!p) return;
+  if (!p || t.winner) return;
   for (const k of Object.keys(p.bets)) if (p.bets[k] && canRemove(t, k)) removeBet(t, playerId, k);
 }
 
 export function refill(t, playerId) {
+  if (t.winner) throw new BetError('Table won! Start a new game or continue endless.');
   const p = t.players[playerId];
   if (!p) throw new BetError('Not seated');
   if (p.bankroll >= REFILL_BELOW) throw new BetError(`Refill is only for stacks under ${REFILL_BELOW}`);
@@ -196,21 +311,45 @@ export function refill(t, playerId) {
 // Resolves one roll against every player's bets. Mutates t.
 // Returns { d1, d2, total, results: { [playerId]: { lines: [...], net, won } }, event }
 // where each line is { key, label, outcome: 'win'|'lose'|'push'|'move', stake, win }.
-export function resolveRoll(t, d1, d2, now = Date.now()) {
+export function resolveRoll(t, d1, d2, now = Date.now(), rng = Math.random) {
   const total = d1 + d2;
   const point = t.phase === 'point';
   const results = {};
   const shooter = t.shooter;
+  const shooterBuzz = shooter ? Math.max(0, Number(t.players[shooter]?.buzz) || 0) : 0;
 
   for (const p of Object.values(t.players)) {
+    D.ensurePlayerDrinkState(p);
+    const drinkMod = D.computePlayerRollModifiers(p, rng);
     const lines = [];
     const b = p.bets;
+    let drinkBonus = 0;
+    let appliedMult = null;
     // win: profit paid; the stake is returned unless `stay` (bet keeps working).
     const win = (key, profit, label, stay = false) => {
       const stake = b[key];
-      p.bankroll += profit + (stay ? 0 : stake);
+      let adjProfit = profit;
+      let mult;
+      if (drinkMod.active && profit > 0) {
+        const m = D.computeBetPayoutMultiplier(drinkMod, key);
+        adjProfit = Math.max(1, Math.round(profit * m));
+        drinkBonus += adjProfit - profit;
+        if (m !== 1) {
+          mult = m;
+          appliedMult = appliedMult === null ? m : Math.max(appliedMult, m);
+        }
+      }
+      p.bankroll += adjProfit + (stay ? 0 : stake);
       if (!stay) delete b[key];
-      lines.push({ key, label, outcome: 'win', stake, win: profit, ...(stay ? { stay: true } : {}) });
+      lines.push({
+        key,
+        label,
+        outcome: 'win',
+        stake,
+        win: adjProfit,
+        ...(stay ? { stay: true } : {}),
+        ...(mult !== undefined ? { drinkMult: mult } : {}),
+      });
     };
     const lose = (key, label) => {
       lines.push({ key, label, outcome: 'lose', stake: b[key], win: -b[key] });
@@ -327,7 +466,22 @@ export function resolveRoll(t, d1, d2, now = Date.now()) {
 
     const net = lines.reduce((a, l) => a + (l.outcome === 'move' ? 0 : l.win), 0);
     const won = lines.reduce((a, l) => a + (l.win > 0 ? l.win : 0), 0);
-    if (lines.length) results[p.id] = { lines, net, won };
+    let chaosGain = 0;
+    if (won > 0 && drinkMod.active) {
+      chaosGain = Math.max(5, Math.round(10 * drinkMod.chaosMult));
+      p.chaosPoints = (p.chaosPoints || 0) + chaosGain;
+    }
+    if (lines.length) {
+      const entry = { lines, net, won };
+      if (drinkMod.active && (drinkBonus !== 0 || appliedMult !== null || chaosGain > 0)) {
+        entry.drinkMult = appliedMult ?? drinkMod.payoutMult;
+        entry.drinkBonus = drinkBonus;
+        entry.drinkLabel = drinkMod.label;
+        if (chaosGain > 0) entry.chaosGain = chaosGain;
+      }
+      results[p.id] = entry;
+    }
+    D.decayPlayerDrinksAfterRoll(p);
   }
 
   // Table state transitions
@@ -355,10 +509,11 @@ export function resolveRoll(t, d1, d2, now = Date.now()) {
   } else event = `Point is still ${t.point}`;
 
   t.rollNo++;
+  t.rollsSinceWaitress = (t.rollsSinceWaitress || 0) + 1;
   t.lastRollAt = now;
   t.history.unshift({ d1, d2, total, shooter });
   t.history.length = Math.min(t.history.length, 30);
-  return { d1, d2, total, results, event, shooter, pointMade, sevenOut };
+  return { d1, d2, total, results, event, shooter, shooterBuzz, pointMade, sevenOut };
 }
 
 export { BetError };

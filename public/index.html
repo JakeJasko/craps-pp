@@ -29,7 +29,44 @@
     <div class="card glow-card">
       <div class="logo-big">Craps<span class="neon-plus">++</span></div>
       <p class="subtitle">Hey, <strong id="lobbyName"></strong>. Start a table and share the link with your friends.</p>
-      <button id="btnNewTable" class="btn neon big" type="button">Start a table</button>
+      <form id="newTableForm" novalidate>
+        <fieldset class="target-fieldset">
+          <legend class="target-legend">Win Target (Starts at $1,000)</legend>
+          <div class="target-presets">
+            <input id="target5k" class="visually-hidden" type="radio" name="winTargetPreset" value="5000" />
+            <label for="target5k">$5k</label>
+            <input id="target10k" class="visually-hidden" type="radio" name="winTargetPreset" value="10000" checked />
+            <label for="target10k">$10k</label>
+            <input id="target25k" class="visually-hidden" type="radio" name="winTargetPreset" value="25000" />
+            <label for="target25k">$25k</label>
+            <input id="target100k" class="visually-hidden" type="radio" name="winTargetPreset" value="100000" />
+            <label for="target100k">$100k</label>
+            <input id="targetEndless" class="visually-hidden" type="radio" name="winTargetPreset" value="endless" />
+            <label for="targetEndless">Endless</label>
+            <input id="targetCustom" class="visually-hidden" type="radio" name="winTargetPreset" value="custom" />
+            <label for="targetCustom">Custom</label>
+          </div>
+          <div id="customTargetWrap" class="custom-target-wrap hidden">
+            <label for="customTargetInput">Custom Win Target ($)</label>
+            <input
+              id="customTargetInput"
+              name="customTarget"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="done"
+              placeholder="e.g. 50000"
+              aria-describedby="customTargetHint customTargetError"
+            />
+            <span id="customTargetHint" class="field-hint">Enter $2,000 – $10,000,000</span>
+            <p id="customTargetError" class="error" role="alert" aria-live="polite"></p>
+          </div>
+        </fieldset>
+        <button id="btnNewTable" class="btn neon big" type="submit">Start a table</button>
+      </form>
       <div class="divider"><span>OR JOIN CODE</span></div>
       <form id="codeForm" class="row">
         <input id="codeInput" maxlength="4" placeholder="CODE" autocapitalize="characters" />
@@ -54,6 +91,7 @@
           <a id="brandLogo" class="brand" href="/">Craps<span>++</span></a>
           <button id="btnShare" class="btn pill-btn" title="Copy invite link">Table <b id="tableCode">----</b> ⤴</button>
           <span id="phasePill" class="phase-pill">COME OUT</span>
+          <span id="targetPill" class="target-pill" title="Table win target">🎯 $10,000</span>
           <span id="conn" class="conn-badge hidden">Reconnecting…</span>
         </div>
         <div class="hud-right">
@@ -64,7 +102,7 @@
           </select>
           <button id="btnForceChaos" class="btn pill-btn chaos-btn hidden" type="button">⚡ Chaos</button>
           <button id="btnCam" class="btn pill-btn icon-btn" type="button" title="Switch camera view" aria-label="Switch camera view"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
-          <button id="btnMute" class="btn pill-btn icon-btn" type="button" title="Toggle sound" aria-label="Toggle sound" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
+          <button id="btnMute" class="btn pill-btn icon-btn" type="button" title="Audio mixer (M to mute)" aria-label="Audio mixer" aria-haspopup="dialog" aria-expanded="false" aria-controls="audioMixer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
           <button id="btnLeaderboard" class="btn pill-btn" type="button" title="Leaderboard">Leaderboard</button>
         </div>
       </header>
@@ -75,6 +113,52 @@
         <div id="historyStrip" class="history-strip"></div>
       </div>
     </div>
+
+    <!-- Compact Audio Mixer Popover -->
+    <aside id="audioMixer" class="audio-mixer hidden" role="dialog" aria-label="Audio mixer">
+      <div class="drawer-head">
+        <span>AUDIO MIX</span>
+        <span id="audioVibeBadge" class="audio-vibe-badge">Lounge Jazz</span>
+        <button id="btnCloseMixer" class="btn-x" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <button id="btnMixerMuteAll" class="btn mixer-mute-btn" type="button" aria-pressed="false">
+        <span id="mixerMuteIcon" class="mixer-mute-ico" aria-hidden="true"></span>
+        <span id="mixerMuteLabel">Mute All</span>
+        <kbd>M</kbd>
+      </button>
+      <div class="mixer-sliders">
+        <div class="mixer-row">
+          <button class="mixer-ch-btn" type="button" data-mute-channel="music" aria-label="Mute Music" title="Toggle Music">♪</button>
+          <div class="mixer-track">
+            <div class="mixer-label-line">
+              <label for="volMusic">Music</label>
+              <span id="volMusicVal" class="mixer-val">20%</span>
+            </div>
+            <input id="volMusic" class="mixer-slider" type="range" min="0" max="100" step="1" value="20" />
+          </div>
+        </div>
+        <div class="mixer-row">
+          <button class="mixer-ch-btn" type="button" data-mute-channel="ambience" aria-label="Mute Casino Floor" title="Toggle Casino Floor">◎</button>
+          <div class="mixer-track">
+            <div class="mixer-label-line">
+              <label for="volAmbience">Casino Floor</label>
+              <span id="volAmbienceVal" class="mixer-val">55%</span>
+            </div>
+            <input id="volAmbience" class="mixer-slider" type="range" min="0" max="100" step="1" value="55" />
+          </div>
+        </div>
+        <div class="mixer-row">
+          <button class="mixer-ch-btn" type="button" data-mute-channel="sfx" aria-label="Mute Sound FX" title="Toggle Sound FX">✦</button>
+          <div class="mixer-track">
+            <div class="mixer-label-line">
+              <label for="volSfx">Sound FX</label>
+              <span id="volSfxVal" class="mixer-val">85%</span>
+            </div>
+            <input id="volSfx" class="mixer-slider" type="range" min="0" max="100" step="1" value="85" />
+          </div>
+        </div>
+      </div>
+    </aside>
 
     <!-- Collapsible Force Chaos Party/Dev Drawer -->
     <aside id="chaosDrawer" class="chaos-drawer hidden" role="dialog" aria-label="Host chaos controls">
@@ -113,7 +197,73 @@
           <button class="btn tiny" data-force="roll" data-d1="1" data-d2="2">1-2 Craps 3</button>
         </div>
       </div>
+      <div class="drawer-group">
+        <h4>Cocktail Service</h4>
+        <div class="drawer-grid">
+          <button class="btn tiny" data-force="waitress">🍸 Summon Waitress</button>
+          <button class="btn tiny" data-force="blackout">😵 Instant Blackout</button>
+        </div>
+      </div>
+      <div class="drawer-group">
+        <h4>Table Bots (Auto-Fill)</h4>
+        <div class="drawer-grid">
+          <button id="btnToggleBots" class="btn tiny" type="button">🎭 Table Bots: AUTO</button>
+          <button id="btnBotEmote" class="btn tiny" type="button">📣 Bot Emote</button>
+        </div>
+      </div>
     </aside>
+
+    <!-- Waitress Arrival Floating Banner -->
+    <button id="waitressBanner" class="waitress-banner hidden" type="button" aria-label="Order a drink from the cocktail waitress">
+      <span class="wb-icon" aria-hidden="true">🍸</span>
+      <span class="wb-text">
+        <strong id="waitressBannerName">Brenda is here!</strong>
+        <span id="waitressBannerSub">Free comps · Tap to order</span>
+      </span>
+      <span id="waitressBannerTimer" class="wb-timer">22s</span>
+    </button>
+
+    <!-- Non-blocking Cocktail Menu Tray Drawer -->
+    <aside id="drinkMenuCard" class="drink-menu-card hidden" role="dialog" aria-label="Cocktail waitress drink menu">
+      <div class="drawer-head">
+        <span id="drinkMenuTitle">🍸 COCKTAIL SERVICE</span>
+        <button id="btnCloseDrinkMenu" class="btn-x" type="button" aria-label="Minimize menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <p id="drinkGreeting" class="drink-greeting"></p>
+      <div class="drink-bac-row">
+        <span id="drinkBacLabel">BAC 0.00% · Sober</span>
+        <span id="drinkTimerChip" class="wb-timer">22s</span>
+      </div>
+      <div class="drink-tip-row">
+        <span class="tip-lbl">TIP:</span>
+        <button class="btn tiny tip-btn active" type="button" data-tip="0">$0</button>
+        <button class="btn tiny tip-btn" type="button" data-tip="5">$5 <small>+15%</small></button>
+        <button class="btn tiny tip-btn" type="button" data-tip="25">$25 <small>+40%</small></button>
+        <span id="stiffWarn" class="stiff-warn hidden">⚠ Next $0 tip risks a spill!</span>
+      </div>
+      <div id="drinkGrid" class="drink-grid"></div>
+      <div id="drinkOrderedNote" class="drink-ordered-note hidden">Already ordered this visit — grab a social round below!</div>
+      <div class="drink-social">
+        <button id="btnBuyRound" class="btn tiny round-btn" type="button">🥂 Buy a Round ($100)</button>
+        <div class="shot-row">
+          <select id="shotTargetSelect" class="shot-select" aria-label="Target player for Cursed Shot"></select>
+          <button id="btnSendShot" class="btn tiny shot-btn" type="button">🥃 Cursed Shot ($50)</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Blackout Curtain Reveal Overlay -->
+    <div id="blackoutOverlay" class="blackout-overlay hidden" role="alertdialog" aria-live="assertive">
+      <div class="blackout-card">
+        <div class="blackout-kicker">😵 YOU BLACKED OUT!</div>
+        <div id="blackoutHeadline" class="blackout-headline">DRUNKEN MASTER!</div>
+        <p id="blackoutSub" class="blackout-sub"></p>
+        <p id="blackoutSleepBet" class="blackout-sleep-bet hidden"></p>
+      </div>
+    </div>
+
+    <!-- Self Emote Speech Bubble (pops above betting dock) -->
+    <div id="selfEmoteBubble" class="self-emote-bubble hidden" aria-live="polite"></div>
 
     <!-- Disaster Alert Banner & Floating Toasts -->
     <div id="disasterBanner" class="disaster-banner hidden">
@@ -130,6 +280,10 @@
       <div class="hover-info">
         <span id="hoverLabel">Tap any zone on the table to bet</span>
         <div class="bank-readout">
+          <div id="myDrinkPill" class="stat-pill drink-pill hidden" title="Active drink modifier & buzz">
+            <span id="myDrinkLabel" class="stat-label">SOBER</span>
+            <span id="myDrinkVal" class="stat-val">1×</span>
+          </div>
           <div id="myWagerInfo" class="stat-pill wager-pill empty">
             <span class="stat-label">ON TABLE</span>
             <span id="myWagerVal" class="stat-val">$0</span>
@@ -144,9 +298,11 @@
         </div>
       </div>
       <div id="myBetsBar" class="my-bets-bar hidden" aria-label="Your active bets on the table"></div>
+      <div id="emoteBar" class="emote-bar hidden" role="toolbar" aria-label="Player emotes"></div>
       <div class="dock-row">
         <div id="chipRack" class="chip-rack"></div>
         <div class="dock-actions">
+          <button id="btnEmote" class="btn small emote-toggle-btn" type="button" title="Emotes (Keys 1–6)" aria-expanded="false" aria-controls="emoteBar">😀 Emote</button>
           <button id="btnQuickBets" class="btn small" type="button">Bets ▾</button>
           <button id="btnRemoveMode" class="btn small" type="button">Remove</button>
           <button id="btnUndo" class="btn small" type="button">Undo</button>
@@ -240,6 +396,35 @@
     </div>
   </section>
 
+  <!-- Victory Podium Native Modal -->
+  <dialog id="victoryDialog" class="victory-dialog" closedby="none" aria-labelledby="victoryTitle">
+    <div class="victory-card">
+      <div class="mg-modal-head">
+        <div class="victory-badge">🏆 TABLE CHAMPION</div>
+        <h1 id="victoryTitle">CHAMPION!</h1>
+      </div>
+      <p id="victorySub" class="victory-sub"></p>
+      <div id="victoryStandings" class="mg-outro-list"></div>
+      <label class="victory-rematch-row" for="victoryTargetSelect">
+        <span>Next game target</span>
+        <select id="victoryTargetSelect" name="rematchTarget">
+          <option value="5000">$5,000</option>
+          <option value="10000" selected>$10,000</option>
+          <option value="25000">$25,000</option>
+          <option value="100000">$100,000</option>
+          <option value="endless">Endless</option>
+        </select>
+      </label>
+      <div class="victory-actions">
+        <button id="btnVictoryPlayAgain" class="btn neon big" type="button" autofocus>Play Again</button>
+        <div class="victory-secondary-row">
+          <button id="btnVictoryEndless" class="btn ghost" type="button">Continue Endless</button>
+          <button id="btnVictoryLobby" class="btn ghost" type="button">Back to Lobby</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Leaderboard Modal -->
   <div id="lbModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
     <div class="card glow-card lb-card">
@@ -254,10 +439,11 @@
               <th>#</th>
               <th>Player</th>
               <th>Net</th>
+              <th class="std-col">Table Wins</th>
               <th class="std-col">Big Win</th>
               <th class="std-col">Rolls</th>
               <th class="chaos-col hidden">Chaos</th>
-              <th class="chaos-col hidden">Wins</th>
+              <th class="chaos-col hidden">MG Wins</th>
               <th class="chaos-col hidden">Fried</th>
             </tr>
           </thead>

@@ -249,3 +249,131 @@ test('winning lines report stay: true only for bets that stay up', () => {
   const passLine = r9.results.a.lines.find((l) => l.key === 'pass');
   assert.equal(passLine.stay, undefined);
 });
+
+test('newTable defaults to $10,000 win target and validates custom targets', () => {
+  const t = E.newTable();
+  assert.equal(t.winTarget, 10000);
+  assert.equal(t.winner, null);
+  assert.equal(t.gameNumber, 1);
+
+  assert.equal(E.normalizeWinTarget(undefined), 10000);
+  assert.equal(E.normalizeWinTarget(null), null);
+  assert.equal(E.normalizeWinTarget(0), null);
+  assert.equal(E.normalizeWinTarget(''), null);
+  assert.equal(E.normalizeWinTarget('endless'), null);
+  assert.equal(E.normalizeWinTarget('none'), null);
+  assert.equal(E.normalizeWinTarget(2000), 2000);
+  assert.equal(E.normalizeWinTarget(25000.9), 25000);
+  assert.equal(E.normalizeWinTarget(10000000), 10000000);
+
+  assert.throws(() => E.normalizeWinTarget(1999), E.BetError);
+  assert.throws(() => E.normalizeWinTarget(10000001), E.BetError);
+  assert.throws(() => E.normalizeWinTarget('abc'), E.BetError);
+  assert.throws(() => E.newTable({ winTarget: 500 }), E.BetError);
+});
+
+test('checkWinner counts bankroll plus active bets on the table', () => {
+  const t = E.newTable({ winTarget: 2000 });
+  E.addPlayer(t, { id: 'a', name: 'Alice' }, 0);
+  // Establish point 4, place 1000 on place6 (bankroll=0, onTable=1000 -> netWorth=1000)
+  E.resolveRoll(t, 2, 2, 1);
+  E.placeBet(t, 'a', 'place6', 600);
+  E.resolveRoll(t, 3, 3, 2); // place6 wins 700 and stays up -> bankroll=1100, onTable=600 (1700)
+  assert.equal(E.checkWinner(t, 2), null);
+
+  E.resolveRoll(t, 3, 3, 3); // wins another 700 -> bankroll=1800, onTable=600 (2400)
+  const w = E.checkWinner(t, 3);
+  assert.ok(w);
+  assert.equal(w.id, 'a');
+  assert.equal(w.netWorth, 2400);
+  assert.equal(w.bankroll, 1800);
+  assert.equal(w.onTable, 600);
+  assert.equal(w.target, 2000);
+  // Subsequent checkWinner does not overwrite existing winner
+  t.players.a.bankroll = 9999;
+  assert.equal(E.checkWinner(t, 99), null);
+  assert.equal(t.winner.wonAt, 3);
+});
+
+test('checkWinner breaks ties by highest net worth then fewest bailouts', () => {
+  const t = E.newTable({ winTarget: 5000 });
+  E.addPlayer(t, { id: 'a', name: 'Alice' }, 0);
+  E.addPlayer(t, { id: 'b', name: 'Bob' }, 0);
+  E.addPlayer(t, { id: 'c', name: 'Cara' }, 0);
+  t.players.a.bankroll = 5200;
+  t.players.b.bankroll = 5500;
+  t.players.b.bailouts = 2;
+  t.players.c.bankroll = 5500;
+  t.players.c.bailouts = 0;
+
+  const w = E.checkWinner(t, 10);
+  assert.equal(w.id, 'c');
+  assert.deepEqual(
+    w.standings.map((s) => [s.rank, s.id]),
+    [
+      [1, 'c'],
+      [2, 'b'],
+      [3, 'a'],
+    ],
+  );
+});
+
+test('checkWinner returns null in Endless mode', () => {
+  const t = E.newTable({ winTarget: null });
+  E.addPlayer(t, { id: 'a', name: 'Alice' }, 0);
+  t.players.a.bankroll = 999999;
+  assert.equal(E.checkWinner(t, 10), null);
+});
+
+test('betting actions are locked once a winner is crowned', () => {
+  const t = E.newTable({ winTarget: 2000 });
+  E.addPlayer(t, { id: 'a', name: 'Alice' }, 0);
+  E.placeBet(t, 'a', 'field', 50);
+  t.players.a.bankroll = 2500;
+  E.checkWinner(t, 10);
+
+  assert.throws(() => E.placeBet(t, 'a', 'pass', 10), /Table won/);
+  assert.throws(() => E.removeBet(t, 'a', 'field'), /Table won/);
+  assert.throws(() => E.refill(t, 'a'), /Table won/);
+  E.clearBets(t, 'a');
+  assert.equal(t.players.a.bets.field, 50);
+});
+
+test('resetTableForNewGame resets state cleanly and continueEndless preserves stacks', () => {
+  const t = E.newTable({ winTarget: 2000 });
+  E.addPlayer(t, { id: 'a', name: 'Alice' }, 0);
+  E.placeBet(t, 'a', 'field', 200);
+  t.players.a.bankroll = 2500;
+  t.players.a.bailouts = 1;
+  t.players.a.buzz = 3;
+  t.players.a.waterShield = true;
+  t.players.a.glasses = [{ glass: 'pint', color: '#f0b93b' }];
+  t.phase = 'point';
+  t.point = 6;
+  t.rollNo = 12;
+  t.history = [{ d1: 3, d2: 3, total: 6, shooter: 'a' }];
+  E.checkWinner(t, 50);
+
+  // continueEndless keeps stacks & bets while clearing winner/target
+  E.continueEndless(t);
+  assert.equal(t.winner, null);
+  assert.equal(t.winTarget, null);
+  assert.equal(t.players.a.bankroll, 2500);
+  assert.equal(t.players.a.bets.field, 200);
+
+  // resetTableForNewGame resets everything and applies new target
+  E.resetTableForNewGame(t, { winTarget: 25000 }, 100);
+  assert.equal(t.winTarget, 25000);
+  assert.equal(t.winner, null);
+  assert.equal(t.gameNumber, 2);
+  assert.equal(t.phase, 'comeout');
+  assert.equal(t.point, null);
+  assert.equal(t.rollNo, 0);
+  assert.deepEqual(t.history, []);
+  assert.equal(t.players.a.bankroll, E.START_BANKROLL);
+  assert.deepEqual(t.players.a.bets, {});
+  assert.equal(t.players.a.bailouts, 0);
+  assert.equal(t.players.a.buzz, 0);
+  assert.equal(t.players.a.waterShield, false);
+  assert.deepEqual(t.players.a.glasses, []);
+});

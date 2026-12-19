@@ -889,3 +889,278 @@ export function createSkeletonAsh() {
   g.add(ash, skull, b1, b2);
   return g;
 }
+
+// ---------- Cocktail Waitress & Rail Drink Glasses ----------
+
+export function createDrinkGlassMesh(glassType = 'pint', colorHex = '#f0b93b') {
+  const g = new THREE.Group();
+  const col = new THREE.Color(colorHex || '#f0b93b');
+  const glassMat = new THREE.MeshPhongMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.48,
+    shininess: 180,
+    specular: 0xffffff,
+  });
+  const liqMat = new THREE.MeshPhongMaterial({
+    color: col,
+    emissive: col.clone().multiplyScalar(0.32),
+    shininess: 120,
+  });
+
+  if (glassType === 'martini') {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.025, 12), glassMat);
+    base.position.y = 0.012;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 8), glassMat);
+    stem.position.y = 0.11;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.17, 14), glassMat);
+    cone.rotation.x = Math.PI;
+    cone.position.y = 0.28;
+    const liq = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.12, 12), liqMat);
+    liq.rotation.x = Math.PI;
+    liq.position.y = 0.285;
+    const olive = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 8, 8),
+      new THREE.MeshPhongMaterial({ color: 0x5c3416, shininess: 90 }),
+    );
+    olive.position.set(0.03, 0.34, 0);
+    g.add(base, stem, cone, liq, olive);
+  } else if (glassType === 'shot') {
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.16, 12), glassMat);
+    shell.position.y = 0.08;
+    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.11, 10), liqMat);
+    liq.position.y = 0.075;
+    const lime = new THREE.Mesh(
+      new THREE.TorusGeometry(0.035, 0.012, 6, 10),
+      new THREE.MeshPhongMaterial({ color: 0x67e83a }),
+    );
+    lime.position.set(0.07, 0.16, 0);
+    lime.rotation.y = Math.PI / 2;
+    g.add(shell, liq, lime);
+  } else if (glassType === 'tropical') {
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.28, 12), glassMat);
+    shell.position.y = 0.14;
+    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.074, 0.21, 10), liqMat);
+    liq.position.y = 0.125;
+    const straw = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6),
+      new THREE.MeshBasicMaterial({ color: 0x00f5ff }),
+    );
+    straw.position.set(0.04, 0.24, 0);
+    straw.rotation.z = -0.22;
+    const umbrellaStick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5),
+      new THREE.MeshBasicMaterial({ color: 0xf4dca0 }),
+    );
+    umbrellaStick.position.set(-0.04, 0.29, 0.02);
+    umbrellaStick.rotation.z = 0.28;
+    const umbrellaTop = new THREE.Mesh(
+      new THREE.ConeGeometry(0.09, 0.05, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffea00 }),
+    );
+    umbrellaTop.position.set(-0.06, 0.36, 0.02);
+    umbrellaTop.rotation.z = 0.28;
+    g.add(shell, liq, straw, umbrellaStick, umbrellaTop);
+  } else if (glassType === 'coupe') {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.025, 12), glassMat);
+    base.position.y = 0.012;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.15, 8), glassMat);
+    stem.position.y = 0.095;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.12, 14), glassMat);
+    bowl.position.y = 0.22;
+    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.08, 0.085, 12), liqMat);
+    liq.position.y = 0.21;
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.135, 0.012, 6, 16),
+      new THREE.MeshBasicMaterial({ color: col }),
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.28;
+    g.add(base, stem, bowl, liq, rim);
+  } else if (glassType === 'water') {
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.22, 12), glassMat);
+    shell.position.y = 0.11;
+    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.066, 0.16, 10), liqMat);
+    liq.position.y = 0.095;
+    const iceMat = new THREE.MeshPhongMaterial({ color: 0xe8f9ff, transparent: true, opacity: 0.78 });
+    const ice1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), iceMat);
+    ice1.position.set(-0.02, 0.15, 0.01);
+    ice1.rotation.set(0.4, 0.5, 0.2);
+    const ice2 = ice1.clone();
+    ice2.position.set(0.025, 0.165, -0.02);
+    g.add(shell, liq, ice1, ice2);
+  } else {
+    // pint
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.08, 0.29, 12), glassMat);
+    shell.position.y = 0.145;
+    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.07, 0.22, 10), liqMat);
+    liq.position.y = 0.125;
+    const foam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.098, 0.094, 0.05, 10),
+      new THREE.MeshPhongMaterial({ color: 0xfff8e6, shininess: 40 }),
+    );
+    foam.position.y = 0.255;
+    g.add(shell, liq, foam);
+  }
+
+  return g;
+}
+
+export function createWaitressMesh(name = 'Brenda') {
+  const g = new THREE.Group();
+
+  const dressMat = new THREE.MeshPhongMaterial({
+    color: 0xd91f5a,
+    emissive: 0x420519,
+    shininess: 140,
+    specular: 0xffa6c4,
+  });
+  const goldMat = new THREE.MeshPhongMaterial({ color: 0xf0c969, emissive: 0x4d3607, shininess: 180 });
+  const skinMat = new THREE.MeshPhongMaterial({ color: 0xf2c29b, shininess: 60 });
+  const hairMat = new THREE.MeshPhongMaterial({ color: 0x3b2314, shininess: 80 });
+  const trayMat = new THREE.MeshPhongMaterial({ color: 0xdce4ee, shininess: 220, specular: 0xffffff });
+
+  const body = new THREE.Group();
+  g.add(body);
+
+  // Legs
+  for (const sx of [-0.14, 0.14]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.055, 0.72, 8), skinMat);
+    leg.position.set(sx, 0.36, 0);
+    body.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.24), goldMat);
+    shoe.position.set(sx, 0.04, 0.05);
+    body.add(shoe);
+  }
+
+  // Sparkly Vegas cocktail dress skirt + torso + gold sash
+  const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.92, 14), dressMat);
+  skirt.position.y = 1.05;
+  skirt.castShadow = true;
+  body.add(skirt);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.62, 12), dressMat);
+  torso.position.y = 1.56;
+  torso.castShadow = true;
+  body.add(torso);
+
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 8, 16), goldMat);
+  belt.rotation.x = Math.PI / 2;
+  belt.position.y = 1.32;
+  body.add(belt);
+
+  // Head, hair, playful visor/bow & smile
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 14), skinMat);
+  head.position.y = 2.15;
+  head.castShadow = true;
+  body.add(head);
+
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
+  hair.position.set(0, 2.18, -0.04);
+  body.add(hair);
+
+  const visor = new THREE.Mesh(
+    new THREE.TorusGeometry(0.28, 0.04, 6, 16, Math.PI),
+    goldMat,
+  );
+  visor.position.set(0, 2.28, 0.08);
+  visor.rotation.x = Math.PI / 2 - 0.35;
+  body.add(visor);
+
+  const bow = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), new THREE.MeshBasicMaterial({ color: 0xff2f7a }));
+  bow.position.set(0.2, 2.4, 0.05);
+  body.add(bow);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x161215 });
+  for (const sx of [-0.09, 0.09]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
+    eye.position.set(sx, 2.18, 0.25);
+    body.add(eye);
+  }
+  const smile = new THREE.Mesh(
+    new THREE.TorusGeometry(0.075, 0.018, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0xd91f5a }),
+  );
+  smile.position.set(0, 2.09, 0.25);
+  smile.rotation.x = Math.PI;
+  body.add(smile);
+
+  // Free arm
+  const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.56, 8), skinMat);
+  leftArm.position.set(-0.34, 1.56, 0.05);
+  leftArm.rotation.z = 0.42;
+  body.add(leftArm);
+
+  // Raised tray arm + silver tray loaded with 4 glowing drinks!
+  const trayGroup = new THREE.Group();
+  trayGroup.position.set(0.56, 1.98, 0.32);
+  body.add(trayGroup);
+
+  const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.62, 8), skinMat);
+  rightArm.position.set(0.38, 1.72, 0.16);
+  rightArm.rotation.z = -0.65;
+  rightArm.rotation.x = 0.4;
+  body.add(rightArm);
+
+  const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.48, 0.05, 18), trayMat);
+  tray.castShadow = true;
+  trayGroup.add(tray);
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.025, 6, 20), goldMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.03;
+  trayGroup.add(rim);
+
+  const trayDrinks = [
+    ['pint', '#f0b93b', -0.22, -0.14],
+    ['tropical', '#ff2f92', 0.2, -0.12],
+    ['martini', '#8d5524', -0.12, 0.2],
+    ['coupe', '#39ff14', 0.2, 0.16],
+  ];
+  for (const [gt, col, dx, dz] of trayDrinks) {
+    const m = createDrinkGlassMesh(gt, col);
+    m.scale.setScalar(1.05);
+    m.position.set(dx, 0.025, dz);
+    trayGroup.add(m);
+  }
+
+  let labelSprite = createLabelSprite(`🍸 ${name.toUpperCase()} · COCKTAILS!`, 'rgba(26,6,20,0.92)', '#ffe6f0', '#ff2f7a');
+  labelSprite.scale.set(2.9, 0.56, 1);
+  labelSprite.position.set(0, 2.95, 0);
+  g.add(labelSprite);
+
+  // Invisible click hitbox so clicking the 3D waitress opens the drink menu
+  const hitMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 0.95, 3.1, 10),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hitMesh.position.set(0.1, 1.55, 0.1);
+  hitMesh.userData.isWaitress = true;
+  g.add(hitMesh);
+
+  g.userData.hitMesh = hitMesh;
+  g.userData.setName = (nextName) => {
+    if (!nextName) return;
+    g.remove(labelSprite);
+    labelSprite = createLabelSprite(
+      `🍸 ${String(nextName).toUpperCase()} · COCKTAILS!`,
+      'rgba(26,6,20,0.92)',
+      '#ffe6f0',
+      '#ff2f7a',
+    );
+    labelSprite.scale.set(2.9, 0.56, 1);
+    labelSprite.position.set(0, 2.95, 0);
+    g.add(labelSprite);
+  };
+  g.userData.animate = (dt, t, moving = true) => {
+    const speed = moving ? 7.5 : 2.6;
+    const amp = moving ? 0.11 : 0.04;
+    body.position.y = Math.abs(Math.sin(t * speed)) * amp;
+    body.rotation.z = Math.sin(t * speed * 0.5) * (moving ? 0.065 : 0.02);
+    trayGroup.rotation.x = Math.sin(t * 2.2) * 0.04;
+    trayGroup.rotation.z = Math.cos(t * 1.9) * 0.04;
+    labelSprite.position.y = 2.95 + Math.sin(t * 3.0) * 0.07;
+  };
+
+  return g;
+}

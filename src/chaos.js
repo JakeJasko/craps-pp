@@ -1,5 +1,6 @@
 // Pure Chaos & Mini-Game Engine for Craps++.
 // No I/O: the Table Durable Object owns persistence, alarms, and WebSockets.
+import * as D from './drinks.js';
 
 export const CHAOS_LEVELS = {
   mild: {
@@ -289,11 +290,15 @@ export function createMinigame(t, type, triggerRoll = null, now = Date.now(), rn
   const connectedPlayers = Object.values(t.players).filter((p) => p.connected);
   const participants = connectedPlayers.map((p) => {
     const stats = getChipFighterStats(p);
+    D.ensurePlayerDrinkState(p);
     return {
       id: p.id,
       name: p.name,
       color: p.color,
-      isBot: false,
+      isBot: Boolean(p.isBot),
+      buzz: p.buzz || 0,
+      minigameSpeedMult: D.getPlayerMinigameSpeedMult(p),
+      drunkMaster: p.blackoutBuff?.kind === 'drunken_master',
       ...stats,
     };
   });
@@ -406,7 +411,7 @@ export function settleMinigame(t, rawScores = {}, now = Date.now()) {
   if (mg.type === 'hotpotato') {
     const boomed = entries.filter((e) => e.exploded);
     for (const loser of boomed) {
-      if (!loser.isBot && t.players[loser.id]) {
+      if (t.players[loser.id]) {
         const penalty = Math.min(t.players[loser.id].bankroll, 150);
         t.players[loser.id].bankroll -= penalty;
         loser.payout -= penalty;
@@ -421,7 +426,7 @@ export function settleMinigame(t, rawScores = {}, now = Date.now()) {
       const share = Math.floor(potatoPot / survivors.length);
       for (const s of survivors) {
         s.payout += share;
-        if (!s.isBot && t.players[s.id]) {
+        if (t.players[s.id]) {
           t.players[s.id].bankroll += share;
         }
       }
@@ -431,23 +436,38 @@ export function settleMinigame(t, rawScores = {}, now = Date.now()) {
   // Standard placement payouts (real bonus chips!)
   const basePayouts = [250 + Math.floor(topScore * 2), 125, 60];
   entries.forEach((e, idx) => {
-    const bonus = basePayouts[idx] ?? 20;
+    let bonus = basePayouts[idx] ?? 20;
+    let chaosGain = Math.max(10, Math.round(e.score + (idx === 0 ? 120 : idx === 1 ? 60 : 30) + e.kos * 25));
+    let drinkMult = 1;
+    if (!e.isBot && t.players[e.id]) {
+      const dm = D.getMinigameRewardMultipliers(t.players[e.id]);
+      if (dm.payoutMult !== 1) {
+        drinkMult = dm.payoutMult;
+        bonus = Math.max(1, Math.round(bonus * dm.payoutMult));
+      }
+      if (dm.chaosMult !== 1) {
+        chaosGain = Math.max(10, Math.round(chaosGain * dm.chaosMult));
+      }
+    }
     e.rank = idx + 1;
     e.payout += bonus;
-    e.chaosGain = Math.max(10, Math.round(e.score + (idx === 0 ? 120 : idx === 1 ? 60 : 30) + e.kos * 25));
+    e.chaosGain = chaosGain;
+    if (drinkMult !== 1) e.drinkMult = drinkMult;
 
-    if (!e.isBot && t.players[e.id]) {
+    if (t.players[e.id]) {
       const pl = t.players[e.id];
       pl.bankroll = Math.max(0, Math.floor(pl.bankroll + bonus));
       pl.chaosPoints = (pl.chaosPoints || 0) + e.chaosGain;
       if (idx === 0) pl.minigameWins = (pl.minigameWins || 0) + 1;
-      leaderboardUpdates.push({
-        id: e.id,
-        net: e.payout,
-        bigWin: Math.max(0, e.payout),
-        chaosPoints: e.chaosGain,
-        minigameWins: idx === 0 ? 1 : 0,
-      });
+      if (!e.isBot) {
+        leaderboardUpdates.push({
+          id: e.id,
+          net: e.payout,
+          bigWin: Math.max(0, e.payout),
+          chaosPoints: e.chaosGain,
+          minigameWins: idx === 0 ? 1 : 0,
+        });
+      }
     }
   });
 
