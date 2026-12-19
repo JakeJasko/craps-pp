@@ -67,6 +67,7 @@ export function newTable(opts = {}) {
     order: [], // seating order of player ids
     shooter: null, // player id
     shooterSince: 0,
+    shooterMinigames: [], // minigame types already triggered naturally during this shooter's hand
     rollNo: 0,
     lastRollAt: 0,
     history: [], // last rolls: { d1, d2, total, shooter }
@@ -127,6 +128,7 @@ export function setConnected(t, id, connected, now = Date.now()) {
 function setShooter(t, id, now) {
   t.shooter = id;
   t.shooterSince = now;
+  t.shooterMinigames = [];
 }
 
 // Passes the dice to the next connected player in seat order (preferring humans over bots).
@@ -196,6 +198,7 @@ export function resetTableForNewGame(t, opts = {}, now = Date.now()) {
   t.history = [];
   t.winner = null;
   t.minigame = null;
+  t.shooterMinigames = [];
   t.activeWeather = null;
   t.lastDisaster = null;
   t.waitress = null;

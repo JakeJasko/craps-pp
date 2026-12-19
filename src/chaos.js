@@ -194,6 +194,14 @@ export function detectMinigameTrigger(roll) {
   return null;
 }
 
+// Return the mini-game type for a roll only if it hasn't already fired during the current shooter's hand.
+export function pickMinigameForRoll(roll, usedTypes = []) {
+  const type = detectMinigameTrigger(roll);
+  if (!type) return null;
+  if (Array.isArray(usedTypes) && usedTypes.includes(type)) return null;
+  return type;
+}
+
 export function getAmbientDelayMs(chaosLevel, rng = Math.random) {
   const cfg = CHAOS_LEVELS[chaosLevel] || CHAOS_LEVELS.unhinged;
   return randInt(cfg.ambientMinMs, cfg.ambientMaxMs, rng);

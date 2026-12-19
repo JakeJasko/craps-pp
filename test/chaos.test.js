@@ -141,3 +141,54 @@ test('resolveRoll reports pointMade and sevenOut flags accurately', () => {
   assert.equal(r4.sevenOut, true);
   assert.equal(r4.pointMade, false);
 });
+
+test('pickMinigameForRoll caps each mini-game type to once per shooter hand', () => {
+  const mitosisRoll = { d1: 1, d2: 1, total: 2 };
+  const brawlRoll = { d1: 4, d2: 4, total: 8 };
+  const launchRoll = { d1: 5, d2: 6, total: 11 };
+  const bowlingRoll = { d1: 3, d2: 4, total: 7, sevenOut: true };
+
+  const used = [];
+  assert.equal(C.pickMinigameForRoll(mitosisRoll, used), 'mitosis');
+  used.push('mitosis');
+  assert.equal(C.pickMinigameForRoll(mitosisRoll, used), null);
+
+  assert.equal(C.pickMinigameForRoll(brawlRoll, used), 'brawl');
+  used.push('brawl');
+  assert.equal(C.pickMinigameForRoll(brawlRoll, used), null);
+  assert.equal(C.pickMinigameForRoll(launchRoll, used), 'launch');
+
+  assert.equal(C.pickMinigameForRoll(bowlingRoll, used), 'bowling');
+  used.push('bowling');
+  assert.equal(C.pickMinigameForRoll(bowlingRoll, used), null);
+});
+
+test('shooterMinigames resets on seven-out (even solo), skip, disconnect, and new game', () => {
+  // Solo seven-out
+  const solo = makeTable('solo');
+  solo.shooterMinigames.push('mitosis', 'brawl');
+  E.resolveRoll(solo, 3, 3, 1); // point 6
+  assert.deepEqual(solo.shooterMinigames, ['mitosis', 'brawl']);
+  const sevenOut = E.resolveRoll(solo, 3, 4, 2);
+  assert.equal(sevenOut.sevenOut, true);
+  assert.deepEqual(solo.shooterMinigames, []);
+
+  // Skip / advanceShooter
+  const multi = makeTable('alice', 'bob');
+  multi.shooterMinigames.push('launch');
+  E.advanceShooter(multi, 10);
+  assert.equal(multi.shooter, 'bob');
+  assert.deepEqual(multi.shooterMinigames, []);
+
+  // Disconnect
+  multi.shooterMinigames.push('hotpotato');
+  E.setConnected(multi, 'bob', false, 20);
+  assert.equal(multi.shooter, 'alice');
+  assert.deepEqual(multi.shooterMinigames, []);
+
+  // New game reset (even when shooter stays the same)
+  multi.shooterMinigames.push('mitosis');
+  E.resetTableForNewGame(multi, {}, 30);
+  assert.equal(multi.shooter, 'alice');
+  assert.deepEqual(multi.shooterMinigames, []);
+});

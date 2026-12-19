@@ -90,6 +90,7 @@ export class Table extends DurableObject {
       if (this.table.winner === undefined) this.table.winner = null;
       if (this.table.gameNumber === undefined) this.table.gameNumber = 1;
       if (this.table.botsEnabled === undefined) this.table.botsEnabled = true;
+      if (!Array.isArray(this.table.shooterMinigames)) this.table.shooterMinigames = [];
       for (const p of Object.values(this.table.players || {})) D.ensurePlayerDrinkState(p);
     });
   }
@@ -312,6 +313,7 @@ export class Table extends DurableObject {
 
   async resolveAndBroadcastRoll(d1, d2, now, forceMinigameType = null) {
     const t = this.table;
+    const usedBeforeRoll = Array.isArray(t.shooterMinigames) ? [...t.shooterMinigames] : [];
     const roll = E.resolveRoll(t, d1, d2, now);
     const updates = Object.entries(roll.results).map(([pid, r]) => ({
       id: pid,
@@ -331,8 +333,13 @@ export class Table extends DurableObject {
       return;
     }
 
-    const mgType = forceMinigameType || C.detectMinigameTrigger(roll);
+    const naturalMgType = forceMinigameType ? null : C.pickMinigameForRoll(roll, usedBeforeRoll);
+    const mgType = forceMinigameType || naturalMgType;
     if (mgType) {
+      if (naturalMgType && !roll.sevenOut) {
+        if (!Array.isArray(t.shooterMinigames)) t.shooterMinigames = [];
+        if (!t.shooterMinigames.includes(naturalMgType)) t.shooterMinigames.push(naturalMgType);
+      }
       const mg = await this.startMinigame(mgType, roll, now);
       this.broadcast({ t: 'roll', roll, minigame: mg });
       return;
