@@ -3,8 +3,19 @@
 import * as D from './drinks.js';
 
 export const CHAOS_LEVELS = {
+  classic: {
+    label: 'Classic',
+    icon: '🎲',
+    chaosEnabled: false,
+    postRollChance: 0,
+    ambientMinMs: 0,
+    ambientMaxMs: 0,
+    description: 'Straight craps. No mini-games, disasters, or drinks.',
+  },
   mild: {
     label: 'Mild',
+    icon: '😇',
+    chaosEnabled: true,
     postRollChance: 0.14,
     ambientMinMs: 75000,
     ambientMaxMs: 120000,
@@ -12,6 +23,8 @@ export const CHAOS_LEVELS = {
   },
   unhinged: {
     label: 'Unhinged',
+    icon: '🤪',
+    chaosEnabled: true,
     postRollChance: 0.32,
     ambientMinMs: 32000,
     ambientMaxMs: 60000,
@@ -19,6 +32,8 @@ export const CHAOS_LEVELS = {
   },
   overdose: {
     label: 'Acid Overdose',
+    icon: '☢',
+    chaosEnabled: true,
     postRollChance: 0.62,
     ambientMinMs: 15000,
     ambientMaxMs: 28000,
@@ -26,7 +41,38 @@ export const CHAOS_LEVELS = {
   },
 };
 
+export const DEFAULT_CHAOS_LEVEL = 'unhinged';
+
+export function isChaosEnabled(level) {
+  return CHAOS_LEVELS[level]?.chaosEnabled !== false;
+}
+
+export function normalizeChaosLevel(raw) {
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_CHAOS_LEVEL;
+  const key = String(raw);
+  return Object.prototype.hasOwnProperty.call(CHAOS_LEVELS, key) ? key : null;
+}
+
+export function enterClassicMode(t) {
+  if (!t) return t;
+  t.waitress = null;
+  t.activeWeather = null;
+  t.shooterMinigames = [];
+  for (const p of Object.values(t.players || {})) {
+    p.buzz = 0;
+    p.activeDrink = null;
+    p.blackoutBuff = null;
+    p.stiffStreak = 0;
+    p.waterShield = false;
+    p.glasses = [];
+    p.rollsSinceDrink = 0;
+  }
+  return t;
+}
+
 export const DISASTER_KINDS = ['flood', 'lightning', 'tornado', 'earthquake', 'acid_rain', 'meteor'];
+
+export const MAX_MINIGAME_SCORE = 800;
 
 export const MINIGAME_META = {
   mitosis: {
@@ -194,8 +240,9 @@ export function detectMinigameTrigger(roll) {
   return null;
 }
 
-// Return the mini-game type for a roll only if it hasn't already fired during the current shooter's hand.
-export function pickMinigameForRoll(roll, usedTypes = []) {
+// Return the mini-game type for a roll only if chaos is enabled and it hasn't already fired during the current shooter's hand.
+export function pickMinigameForRoll(roll, usedTypes = [], chaosLevel) {
+  if (chaosLevel !== undefined && !isChaosEnabled(chaosLevel)) return null;
   const type = detectMinigameTrigger(roll);
   if (!type) return null;
   if (Array.isArray(usedTypes) && usedTypes.includes(type)) return null;
@@ -203,11 +250,13 @@ export function pickMinigameForRoll(roll, usedTypes = []) {
 }
 
 export function getAmbientDelayMs(chaosLevel, rng = Math.random) {
+  if (!isChaosEnabled(chaosLevel)) return 0;
   const cfg = CHAOS_LEVELS[chaosLevel] || CHAOS_LEVELS.unhinged;
   return randInt(cfg.ambientMinMs, cfg.ambientMaxMs, rng);
 }
 
 export function shouldTriggerPostRollDisaster(chaosLevel, rng = Math.random) {
+  if (!isChaosEnabled(chaosLevel)) return false;
   const cfg = CHAOS_LEVELS[chaosLevel] || CHAOS_LEVELS.unhinged;
   return rng() < cfg.postRollChance;
 }
@@ -394,7 +443,7 @@ export function settleMinigame(t, rawScores = {}, now = Date.now()) {
       color: p.color,
       isBot: p.isBot,
       weapon: p.weapon,
-      score: Math.max(0, Math.round(score)),
+      score: Math.min(MAX_MINIGAME_SCORE, Math.max(0, Math.round(score))),
       exploded,
       eliminated,
       kos,

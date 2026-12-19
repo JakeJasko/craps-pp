@@ -15,6 +15,10 @@ import {
   LAUNCH_PIN_HIT_RADIUS,
   LAUNCH_HOOP_HIT_RADIUS,
   LAUNCH_SHREDDER_HIT_RADIUS,
+  LAUNCH_HOOP_POINTS,
+  LAUNCH_SHREDDER_PENALTY,
+  launchPinScore,
+  launchDistanceScore,
   computeLaunchVelocity,
   stepLaunchMotion,
 } from './launchPhysics.js';
@@ -1233,8 +1237,8 @@ export class MinigameDirector {
           Math.hypot(me.pos.x - h.x, me.pos.y - h.y, me.pos.z - h.z) < LAUNCH_HOOP_HIT_RADIUS
         ) {
           h.hit = true;
-          ls.mult *= h.m;
-          me.score += 35 * h.m;
+          ls.mult = +(ls.mult + h.bonus).toFixed(2);
+          me.score += LAUNCH_HOOP_POINTS;
           this.audio.collect();
           this.spawnBurst(h.mesh.position, '#00f5a0', 14);
         }
@@ -1250,7 +1254,7 @@ export class MinigameDirector {
         );
         if (dist < LAUNCH_PIN_HIT_RADIUS) {
           p.alive = false;
-          me.score += 22 * ls.mult;
+          me.score += launchPinScore(ls.mult);
           this.audio.bowlingStrike();
           this.spawnBurst(pp, '#ffffff', 10);
           p.mesh.parent?.remove(p.mesh);
@@ -1261,7 +1265,7 @@ export class MinigameDirector {
         const sp = ls.shredder.position;
         if (Math.hypot(me.pos.x - sp.x, me.pos.y - sp.y, me.pos.z - sp.z) < LAUNCH_SHREDDER_HIT_RADIUS) {
           ls.shredderHit = true;
-          me.score = Math.max(0, me.score - 25);
+          me.score = Math.max(0, me.score - LAUNCH_SHREDDER_PENALTY);
           this.audio.splat();
           this.s.addScreenShake(0.35);
           this.spawnBurst(sp, '#ff1744', 12);
@@ -1276,7 +1280,7 @@ export class MinigameDirector {
       if (finished) {
         ls.subphase = 'reset';
         ls.wait = 0.65;
-        me.score += Math.max(10, Math.round(Math.abs(me.pos.z) * 3 * ls.mult));
+        me.score += launchDistanceScore(me.pos.z, ls.mult);
         this.audio.explosion();
         this.spawnBurst(me.pos, me.color, 16);
       }
@@ -1287,7 +1291,7 @@ export class MinigameDirector {
         if (ls.shot > ls.maxShots) {
           // Give bots competitive scores before finishing
           for (const f of this.fighters) {
-            if (f !== me && f.isBot) f.score = 60 + Math.floor(Math.random() * 140);
+            if (f !== me && f.isBot) f.score = 90 + Math.floor(Math.random() * 190);
           }
           this.finishGame();
         } else {

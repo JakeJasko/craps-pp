@@ -278,6 +278,6 @@ export function pickBotChatter(t, context = 'idle', extra = {}, rng = Math.rando
 
 export function getBotChatterDelayMs(chaosLevel = 'unhinged', rng = Math.random) {
   if (chaosLevel === 'overdose') return Math.round(11000 + rng() * 7000);
-  if (chaosLevel === 'mild') return Math.round(20000 + rng() * 10000);
+  if (chaosLevel === 'mild' || chaosLevel === 'classic') return Math.round(20000 + rng() * 10000);
   return Math.round(14000 + rng() * 9000);
 }

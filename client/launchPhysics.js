@@ -10,10 +10,25 @@ export const LAUNCH_HOOP_HIT_RADIUS = 1.85;
 export const LAUNCH_SHREDDER_HIT_RADIUS = 1.4;
 
 export const LAUNCH_HOOPS = [
-  { z: -4, y: 3.4, x: 0, m: 2, color: 0x00f5a0 },
-  { z: -9.5, y: 4.5, x: -1.6, m: 3, color: 0xffea00 },
-  { z: -15, y: 3.8, x: 1.4, m: 5, color: 0xff2f7a },
+  { z: -4, y: 3.4, x: 0, bonus: 0.5, color: 0x00f5a0 },
+  { z: -9.5, y: 4.5, x: -1.6, bonus: 0.5, color: 0xffea00 },
+  { z: -15, y: 3.8, x: 1.4, bonus: 1, color: 0xff2f7a },
 ];
+
+// Additive hoop multiplier keeps a perfect 3-shot run (~450–500 pts) in line with other minigames.
+export const LAUNCH_HOOP_POINTS = 15;
+export const LAUNCH_PIN_POINTS = 5;
+export const LAUNCH_DISTANCE_POINTS = 1; // per unit of |z|
+export const LAUNCH_SHREDDER_PENALTY = 25;
+export const LAUNCH_MAX_MULT = 1 + LAUNCH_HOOPS.reduce((s, h) => s + h.bonus, 0);
+
+export function launchPinScore(mult) {
+  return Math.round(LAUNCH_PIN_POINTS * mult);
+}
+
+export function launchDistanceScore(z, mult) {
+  return Math.max(5, Math.round(Math.abs(z) * LAUNCH_DISTANCE_POINTS * mult));
+}
 
 export const LAUNCH_PIN_COORDS = (() => {
   const coords = [];

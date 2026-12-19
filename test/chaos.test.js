@@ -86,6 +86,16 @@ test('settleMinigame awards real bonus chips and tracks chaos wins', () => {
   assert.ok(t.players.alice.chaosPoints > 0);
 });
 
+test('settleMinigame caps inflated winner scores at MAX_MINIGAME_SCORE', () => {
+  const t = makeTable('alice', 'bob');
+  t.minigame = C.createMinigame(t, 'launch', { d1: 5, d2: 6, total: 11 }, 1000);
+  const res = C.settleMinigame(t, { alice: { score: 50000 }, bob: { score: 40 } }, 2000);
+  assert.equal(res.rankings[0].id, 'alice');
+  assert.equal(res.rankings[0].score, C.MAX_MINIGAME_SCORE);
+  assert.equal(res.rankings[0].payout, 250 + 2 * C.MAX_MINIGAME_SCORE);
+  assert.equal(t.players.alice.bankroll, 1000 + 250 + 2 * C.MAX_MINIGAME_SCORE);
+});
+
 test('hotpotato settlement redistributes exploded player penalty to survivors', () => {
   const t = makeTable('alice', 'bob');
   t.minigame = C.createMinigame(t, 'hotpotato', { d1: 1, d2: 2, total: 3 }, 1000);
@@ -191,4 +201,46 @@ test('shooterMinigames resets on seven-out (even solo), skip, disconnect, and ne
   E.resetTableForNewGame(multi, {}, 30);
   assert.equal(multi.shooter, 'alice');
   assert.deepEqual(multi.shooterMinigames, []);
+});
+
+test('classic chaos level disables chaos, disasters, mini-games, and clears drinks', () => {
+  assert.equal(C.isChaosEnabled('classic'), false);
+  assert.equal(C.isChaosEnabled('mild'), true);
+  assert.equal(C.isChaosEnabled('unhinged'), true);
+  assert.equal(C.isChaosEnabled('overdose'), true);
+  assert.equal(C.isChaosEnabled(undefined), true);
+
+  assert.equal(C.normalizeChaosLevel(undefined), 'unhinged');
+  assert.equal(C.normalizeChaosLevel(''), 'unhinged');
+  assert.equal(C.normalizeChaosLevel('classic'), 'classic');
+  assert.equal(C.normalizeChaosLevel('bogus'), null);
+
+  assert.equal(C.pickMinigameForRoll({ d1: 1, d2: 1, total: 2 }, [], 'classic'), null);
+  assert.equal(C.pickMinigameForRoll({ d1: 1, d2: 1, total: 2 }, [], 'unhinged'), 'mitosis');
+  assert.equal(C.shouldTriggerPostRollDisaster('classic', () => 0), false);
+  assert.equal(C.getAmbientDelayMs('classic', () => 0.5), 0);
+
+  const t = makeTable('alice', 'bob');
+  t.waitress = { active: true, name: 'Brenda' };
+  t.activeWeather = { kind: 'flood' };
+  t.shooterMinigames = ['mitosis'];
+  t.players.alice.buzz = 3;
+  t.players.alice.activeDrink = { id: 'absinthe' };
+  t.players.alice.blackoutBuff = { kind: 'hangover', rollsLeft: 2 };
+  t.players.alice.stiffStreak = 2;
+  t.players.alice.waterShield = true;
+  t.players.alice.glasses = ['whiskey'];
+  t.players.alice.rollsSinceDrink = 4;
+
+  C.enterClassicMode(t);
+  assert.equal(t.waitress, null);
+  assert.equal(t.activeWeather, null);
+  assert.deepEqual(t.shooterMinigames, []);
+  assert.equal(t.players.alice.buzz, 0);
+  assert.equal(t.players.alice.activeDrink, null);
+  assert.equal(t.players.alice.blackoutBuff, null);
+  assert.equal(t.players.alice.stiffStreak, 0);
+  assert.equal(t.players.alice.waterShield, false);
+  assert.deepEqual(t.players.alice.glasses, []);
+  assert.equal(t.players.alice.rollsSinceDrink, 0);
 });

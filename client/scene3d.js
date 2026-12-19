@@ -66,6 +66,7 @@ export class CrapsScene3D {
     this.chipMeshes = new Map();
     this.hitMeshes = [];
     this.interactive = true;
+    this.showOtherBadges = false;
 
     this.buildLights();
     this.buildRoomAndTable();
@@ -592,6 +593,10 @@ export class CrapsScene3D {
         if (isMine) badge.scale.set(1.12, 0.30, 1);
         else badge.scale.set(0.92, 0.24, 1);
         badge.position.set(0, stack.userData.height + 0.25, 0);
+        if (!isMine) {
+          badge.userData.otherBadge = true;
+          badge.visible = this.showOtherBadges;
+        }
         stack.add(badge);
         this.chipGroup.add(stack);
         this.chipMeshes.set(`${item.player.id}:${item.key}`, stack);
@@ -599,6 +604,13 @@ export class CrapsScene3D {
     }
 
     this.syncRailGlasses(table);
+  }
+
+  setOtherBadgesVisible(v) {
+    this.showOtherBadges = !!v;
+    this.chipGroup?.traverse((o) => {
+      if (o.userData?.otherBadge) o.visible = this.showOtherBadges;
+    });
   }
 
   playDiceRoll(d1, d2, onSettled, launchPos = null, opts = {}) {

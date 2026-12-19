@@ -65,6 +65,20 @@
             <p id="customTargetError" class="error" role="alert" aria-live="polite"></p>
           </div>
         </fieldset>
+        <fieldset class="target-fieldset">
+          <legend class="target-legend">Chaos Level</legend>
+          <div class="target-presets chaos-presets">
+            <input id="chaosClassic" class="visually-hidden" type="radio" name="chaosLevelPreset" value="classic" />
+            <label for="chaosClassic">🎲 Classic</label>
+            <input id="chaosMild" class="visually-hidden" type="radio" name="chaosLevelPreset" value="mild" />
+            <label for="chaosMild">😇 Mild</label>
+            <input id="chaosUnhinged" class="visually-hidden" type="radio" name="chaosLevelPreset" value="unhinged" checked />
+            <label for="chaosUnhinged">🤪 Unhinged</label>
+            <input id="chaosOverdose" class="visually-hidden" type="radio" name="chaosLevelPreset" value="overdose" />
+            <label for="chaosOverdose">☢ Overdose</label>
+          </div>
+          <span id="chaosLevelDesc" class="field-hint" aria-live="polite"></span>
+        </fieldset>
         <button id="btnNewTable" class="btn neon big" type="submit">Start a table</button>
       </form>
       <div class="divider"><span>OR JOIN CODE</span></div>
@@ -92,10 +106,12 @@
           <button id="btnShare" class="btn pill-btn" title="Copy invite link">Table <b id="tableCode">----</b> ⤴</button>
           <span id="phasePill" class="phase-pill">COME OUT</span>
           <span id="targetPill" class="target-pill" title="Table win target">🎯 $10,000</span>
+          <span id="chaosPill" class="target-pill chaos-pill" title="Table chaos level">🤪 UNHINGED</span>
           <span id="conn" class="conn-badge hidden">Reconnecting…</span>
         </div>
         <div class="hud-right">
           <select id="chaosSelect" class="chaos-select hidden" title="Table Chaos Level">
+            <option value="classic">🎲 Classic</option>
             <option value="mild">😇 Mild</option>
             <option value="unhinged" selected>🤪 Unhinged</option>
             <option value="overdose">☢ Acid Overdose</option>
@@ -303,6 +319,7 @@
         <div id="chipRack" class="chip-rack"></div>
         <div class="dock-actions">
           <button id="btnEmote" class="btn small emote-toggle-btn" type="button" title="Emotes (Keys 1–6)" aria-expanded="false" aria-controls="emoteBar">😀 Emote</button>
+          <button id="btnBadges" class="btn small" type="button" aria-pressed="false" title="Show other players' bet amounts">💲 Others</button>
           <button id="btnQuickBets" class="btn small" type="button">Bets ▾</button>
           <button id="btnRemoveMode" class="btn small" type="button">Remove</button>
           <button id="btnUndo" class="btn small" type="button">Undo</button>

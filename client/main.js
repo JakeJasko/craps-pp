@@ -3,6 +3,7 @@ import { CrapsScene3D } from './scene3d.js';
 import { MinigameDirector } from './minigames.js';
 import { CHIP_COLORS, BET_ZONES, formatBetKey } from './models.js';
 import * as D from '../src/drinks.js';
+import { CHAOS_LEVELS, DEFAULT_CHAOS_LEVEL } from '../src/chaos.js';
 import {
   EMOTE_LIST,
   EMOTE_MAP,
@@ -600,6 +601,7 @@ function init3D() {
     onWaitressClick: () => openDrinkMenu(),
     audio,
   });
+  scene3d.setOtherBadgesVisible(showOtherBadges);
 
   mgDirector = new MinigameDirector(scene3d, audio, {
     getMyId: () => me?.id,
@@ -1219,8 +1221,16 @@ function renderTable(opts = {}) {
     stEl.dataset.drunkMaster = myP?.blackoutBuff?.kind === 'drunken_master' ? '1' : '0';
   }
 
-  // Chaos selector sync
-  if (table.chaosLevel) $('#chaosSelect').value = table.chaosLevel;
+  // Chaos selector & pill sync
+  const chaosKey = table.chaosLevel && CHAOS_LEVELS[table.chaosLevel] ? table.chaosLevel : DEFAULT_CHAOS_LEVEL;
+  const chaosCfg = CHAOS_LEVELS[chaosKey];
+  if ($('#chaosSelect')) $('#chaosSelect').value = chaosKey;
+  const chaosPill = $('#chaosPill');
+  if (chaosPill && chaosCfg) {
+    chaosPill.textContent = `${chaosCfg.icon} ${chaosCfg.label.toUpperCase()}`;
+    chaosPill.classList.toggle('classic', chaosKey === 'classic');
+    chaosPill.title = chaosCfg.description;
+  }
 
   // Phase pill
   const pill = $('#phasePill');
@@ -1392,9 +1402,10 @@ function renderTable(opts = {}) {
   $('#betDock').classList.toggle('hidden', hideForMg);
   $('#hudChrome').classList.toggle('hidden', hideForMg);
   $('#chipEventRegion')?.classList.toggle('hidden', hideForMg);
-  if (hideForMg) {
-    setMixerOpen(false);
+  if (hideForMg || table.chaosLevel === 'classic') {
+    if (hideForMg) setMixerOpen(false);
     syncWaitressUI(null);
+    $('#drinkMenuCard')?.classList.add('hidden');
   } else {
     syncWaitressUI(table.waitress);
   }
@@ -1755,10 +1766,23 @@ $('#customTargetInput')?.addEventListener('blur', () => {
   if (parsed.error) setCustomTargetError(parsed.error);
 });
 
+function syncChaosLevelDesc() {
+  const selected = $('input[name="chaosLevelPreset"]:checked')?.value || DEFAULT_CHAOS_LEVEL;
+  const cfg = CHAOS_LEVELS[selected] || CHAOS_LEVELS[DEFAULT_CHAOS_LEVEL];
+  const descEl = $('#chaosLevelDesc');
+  if (descEl && cfg) descEl.textContent = cfg.description;
+}
+
+for (const radio of $$('input[name="chaosLevelPreset"]')) {
+  radio.addEventListener('change', syncChaosLevelDesc);
+}
+syncChaosLevelDesc();
+
 $('#newTableForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   audio.unlock();
   const preset = $('input[name="winTargetPreset"]:checked')?.value || '10000';
+  const chaosLevel = $('input[name="chaosLevelPreset"]:checked')?.value || DEFAULT_CHAOS_LEVEL;
   let winTarget = 10000;
   if (preset === 'endless') {
     winTarget = null;
@@ -1780,7 +1804,7 @@ $('#newTableForm').addEventListener('submit', async (e) => {
     const res = await fetch('/api/table', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ winTarget }),
+      body: JSON.stringify({ winTarget, chaosLevel }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.code) {
@@ -1937,6 +1961,25 @@ $('#btnEmote')?.addEventListener('click', () => {
   const willOpen = $('#emoteBar')?.classList.contains('hidden');
   setEmoteBarOpen(Boolean(willOpen));
   if (willOpen) $('#quickBetSheet')?.classList.add('hidden');
+});
+let showOtherBadges = false;
+try {
+  showOtherBadges = localStorage.getItem('showOtherBadges') === '1';
+} catch {}
+const syncBadgesBtn = () => {
+  const btn = $('#btnBadges');
+  if (!btn) return;
+  btn.classList.toggle('active', showOtherBadges);
+  btn.setAttribute('aria-pressed', showOtherBadges ? 'true' : 'false');
+};
+syncBadgesBtn();
+$('#btnBadges')?.addEventListener('click', () => {
+  showOtherBadges = !showOtherBadges;
+  try {
+    localStorage.setItem('showOtherBadges', showOtherBadges ? '1' : '0');
+  } catch {}
+  scene3d?.setOtherBadgesVisible(showOtherBadges);
+  syncBadgesBtn();
 });
 $('#btnToggleBots')?.addEventListener('click', () => {
   audio.unlock();

@@ -45,10 +45,12 @@ export default {
         if (err instanceof E.BetError) return json({ error: err.message }, 400);
         throw err;
       }
+      const chaosLevel = C.normalizeChaosLevel(body.chaosLevel);
+      if (!chaosLevel) return json({ error: 'Invalid chaos level' }, 400);
       const code = randomCode();
       const stub = env.TABLE.get(env.TABLE.idFromName(code));
-      await stub.configure({ winTarget });
-      return json({ code, winTarget });
+      await stub.configure({ winTarget, chaosLevel });
+      return json({ code, winTarget, chaosLevel });
     }
 
     const m = url.pathname.match(/^\/api\/table\/([A-Z0-9]{4})\/ws$/);
@@ -95,12 +97,19 @@ export class Table extends DurableObject {
     });
   }
 
-  async configure({ winTarget } = {}) {
+  async configure({ winTarget, chaosLevel } = {}) {
     if (this.table.rollNo === 0 && Object.keys(this.table.players).length === 0) {
       this.table.winTarget = E.normalizeWinTarget(winTarget);
+      const normalized = C.normalizeChaosLevel(chaosLevel);
+      this.table.chaosLevel = normalized || C.DEFAULT_CHAOS_LEVEL;
+      if (this.table.chaosLevel === 'classic') C.enterClassicMode(this.table);
       await this.save();
     }
-    return { winTarget: this.table.winTarget };
+    return { winTarget: this.table.winTarget, chaosLevel: this.table.chaosLevel };
+  }
+
+  chaosOn() {
+    return C.isChaosEnabled(this.table.chaosLevel);
   }
 
   async fetch(req) {
@@ -194,23 +203,28 @@ export class Table extends DurableObject {
     if (t.winner) return;
     if (!this.hasConnectedPlayers()) return;
 
-    if (opts.forceAmbient || this.nextAmbientAt <= now + 500) {
-      this.nextAmbientAt = now + C.getAmbientDelayMs(t.chaosLevel);
-    }
-    if (!t.waitress?.active && (opts.forceWaitress || this.nextWaitressAt <= now + 500)) {
-      this.nextWaitressAt = now + D.getWaitressDelayMs(t.chaosLevel);
+    const candidates = [];
+    if (this.chaosOn()) {
+      if (opts.forceAmbient || this.nextAmbientAt <= now + 500) {
+        this.nextAmbientAt = now + C.getAmbientDelayMs(t.chaosLevel);
+      }
+      if (!t.waitress?.active && (opts.forceWaitress || this.nextWaitressAt <= now + 500)) {
+        this.nextWaitressAt = now + D.getWaitressDelayMs(t.chaosLevel);
+      }
+      if (this.nextAmbientAt > 0) candidates.push(this.nextAmbientAt);
+      if (t.waitress?.active && t.waitress.leavesAt) {
+        candidates.push(t.waitress.leavesAt);
+      } else if (this.nextWaitressAt > 0) {
+        candidates.push(this.nextWaitressAt);
+      }
+    } else {
+      this.nextAmbientAt = 0;
+      this.nextWaitressAt = 0;
     }
     if (this.hasConnectedBots() && (opts.forceChatter || this.nextBotChatterAt <= now + 500)) {
       this.nextBotChatterAt = now + B.getBotChatterDelayMs(t.chaosLevel);
     } else if (!this.hasConnectedBots()) {
       this.nextBotChatterAt = 0;
-    }
-
-    const candidates = [this.nextAmbientAt];
-    if (t.waitress?.active && t.waitress.leavesAt) {
-      candidates.push(t.waitress.leavesAt);
-    } else if (this.nextWaitressAt > 0) {
-      candidates.push(this.nextWaitressAt);
     }
     if (this.hasConnectedBots() && this.nextBotChatterAt > 0) {
       candidates.push(this.nextBotChatterAt);
@@ -333,7 +347,7 @@ export class Table extends DurableObject {
       return;
     }
 
-    const naturalMgType = forceMinigameType ? null : C.pickMinigameForRoll(roll, usedBeforeRoll);
+    const naturalMgType = forceMinigameType ? null : C.pickMinigameForRoll(roll, usedBeforeRoll, t.chaosLevel);
     const mgType = forceMinigameType || naturalMgType;
     if (mgType) {
       if (naturalMgType && !roll.sevenOut) {
@@ -353,7 +367,7 @@ export class Table extends DurableObject {
       return;
     }
 
-    if (!t.waitress?.active && t.rollsSinceWaitress >= (t.nextWaitressRollTarget || 4)) {
+    if (this.chaosOn() && !t.waitress?.active && t.rollsSinceWaitress >= (t.nextWaitressRollTarget || 4)) {
       const waitress = D.createWaitressVisit(t, now);
       this.nextWaitressAt = 0;
       await this.save();
@@ -432,13 +446,15 @@ export class Table extends DurableObject {
         this.broadcast({ t: 'waitress_leave', name: leftName });
         return;
       }
-      if (!t.waitress?.active && this.nextWaitressAt > 0 && now + 500 >= this.nextWaitressAt) {
-        await this.triggerWaitressVisit(now);
-        return;
-      }
-      if (this.nextAmbientAt > 0 && now + 500 >= this.nextAmbientAt) {
-        await this.triggerDisaster(null, now);
-        return;
+      if (this.chaosOn()) {
+        if (!t.waitress?.active && this.nextWaitressAt > 0 && now + 500 >= this.nextWaitressAt) {
+          await this.triggerWaitressVisit(now);
+          return;
+        }
+        if (this.nextAmbientAt > 0 && now + 500 >= this.nextAmbientAt) {
+          await this.triggerDisaster(null, now);
+          return;
+        }
       }
       if (this.hasConnectedBots() && this.nextBotChatterAt > 0 && now + 500 >= this.nextBotChatterAt) {
         this.emitBotChatter('idle');
@@ -476,7 +492,9 @@ export class Table extends DurableObject {
           if (t.winner) throw new E.BetError('Table won! Click Play Again or Continue Endless.');
           if (t.minigame) throw new E.BetError('Bets are locked during the mini-game!');
           const requestedKey = String(msg.key);
-          const slip = D.applyDrunkBetSlip(t, id, requestedKey, msg.amount);
+          const slip = this.chaosOn()
+            ? D.applyDrunkBetSlip(t, id, requestedKey, msg.amount)
+            : { key: requestedKey, slipped: false, sideHiccup: null };
           E.placeBet(t, id, slip.key, msg.amount);
           let hiccupPlaced = null;
           if (slip.sideHiccup && t.players[id]?.bankroll >= slip.sideHiccup.amount) {
@@ -506,6 +524,7 @@ export class Table extends DurableObject {
         }
         case 'drink_order': {
           if (t.winner) throw new E.BetError('Table won! Click Play Again or Continue Endless.');
+          if (!this.chaosOn()) throw new E.BetError('No bar service at a Classic table');
           if (t.minigame) throw new E.BetError('Finish the mini-game before ordering!');
           const r = D.orderDrink(t, id, String(msg.drinkId || ''), Number(msg.tip) || 0, now);
           await this.save();
@@ -523,6 +542,7 @@ export class Table extends DurableObject {
         }
         case 'drink_social': {
           if (t.winner) throw new E.BetError('Table won! Click Play Again or Continue Endless.');
+          if (!this.chaosOn()) throw new E.BetError('No bar service at a Classic table');
           if (t.minigame) throw new E.BetError('Finish the mini-game first!');
           const action = String(msg.action || '');
           let r;
@@ -586,7 +606,17 @@ export class Table extends DurableObject {
         case 'chaos_level': {
           const level = String(msg.level || '');
           if (!C.CHAOS_LEVELS[level]) throw new E.BetError('Invalid chaos level');
+          if (t.minigame && level === 'classic') throw new E.BetError('Wait for the mini-game to finish');
+          const wasClassic = t.chaosLevel === 'classic';
           t.chaosLevel = level;
+          if (level === 'classic') {
+            C.enterClassicMode(t);
+            this.nextAmbientAt = 0;
+            this.nextWaitressAt = 0;
+          } else if (wasClassic) {
+            this.nextAmbientAt = 0;
+            this.nextWaitressAt = 0;
+          }
           await this.save();
           await this.ensureAmbientAlarm(true);
           this.broadcast({ t: 'state', notice: `Chaos set to ${C.CHAOS_LEVELS[level].label}` });
@@ -595,6 +625,9 @@ export class Table extends DurableObject {
         case 'force_chaos': {
           if (t.winner) throw new E.BetError('Table won! Click Play Again or Continue Endless.');
           const mode = String(msg.mode || '');
+          if (!this.chaosOn() && ['disaster', 'minigame', 'waitress', 'blackout'].includes(mode)) {
+            throw new E.BetError('Chaos is off at this table (Classic Craps)');
+          }
           if (mode === 'disaster') {
             if (t.minigame) throw new E.BetError('Finish the mini-game first!');
             const kind = C.DISASTER_KINDS.includes(msg.target) ? msg.target : null;
